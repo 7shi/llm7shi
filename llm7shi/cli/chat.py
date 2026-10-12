@@ -8,6 +8,7 @@ import argparse
 from pathlib import Path
 
 from ..client import Client
+from ..image import Image
 from ..response import Response
 from ..usage import _display_path, append_usage, find_usage_file, print_today_totals
 from ..terminal import error
@@ -15,6 +16,9 @@ from ..terminal import error
 HELP = """\
 /think            Show whether thinking is on
 /think on|off     Turn thinking on or off
+/image <path>     Attach an image to the next message
+/image            Show the images waiting to be sent
+/image clear      Discard the waiting images
 /clear            Clear the conversation history
 /help             Show this help
 /exit             Exit (or Ctrl+D)"""
@@ -61,10 +65,33 @@ def format_stats(usages: list, rates: dict[str, float]) -> str | None:
     return " | ".join(parts)
 
 
-def _command(client: Client, line: str) -> bool:
+def _image_command(arg: str, pending: list[Image]) -> None:
+    """Handle /image: queue an image for the next message, list or clear the queue."""
+    if arg == "clear":
+        pending.clear()
+        print("images cleared")
+    elif arg:
+        try:
+            # loaded now so a bad path is reported here rather than after typing the message
+            pending.append(Image.load(arg))
+        except (OSError, ValueError) as e:
+            error(f"{type(e).__name__}: {e}")
+            return
+        print(f"image: {pending[-1].describe()}")
+    elif pending:
+        for image in pending:
+            print(f"image: {image.describe()}")
+    else:
+        print("no images")
+
+
+def _command(client: Client, line: str, pending: list[Image]) -> bool:
     """Handle a /command; return False when the session should end."""
     cmd, *args = line.split()
-    if cmd == "/exit":
+    if cmd == "/image":
+        # the rest of the line as one path, so paths with spaces work
+        _image_command(line[len(cmd):].strip(), pending)
+    elif cmd == "/exit":
         return False
     if cmd == "/help":
         print(HELP)
@@ -104,6 +131,7 @@ def chat(client: Client, usage_path: Path | None = None) -> None:
 
 
 def _loop(client: Client) -> None:
+    pending: list[Image] = []  # images for the next message, set by /image
     while True:
         try:
             line = input("> ").strip()
@@ -113,18 +141,20 @@ def _loop(client: Client) -> None:
         if not line:
             continue
         if line.startswith("/"):
-            if not _command(client, line):
+            if not _command(client, line, pending):
                 break
             continue
 
         count = len(client.usages)
         try:
-            resp = client(line)
+            resp = client(line, images=pending or None)
         except Exception as e:
             # keep the session (and its history) alive across a failed turn; the failed
-            # prompt is not added to history since Client appends only after success
+            # prompt is not added to history since Client appends only after success,
+            # and the images stay queued so the turn can simply be retyped
             error(f"{type(e).__name__}: {e}")
             continue
+        pending.clear()
         # rates from the final attempt only: each attempt has its own timestamps
         stats = format_stats(client.usages[count:], token_rates(resp))
         if stats:

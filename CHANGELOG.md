@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Image input** - Attach images (file paths or bytes) with `client(prompt, images=[...])`, or via an `images` key on user messages in `generate_with_schema()`; works with Gemini, OpenAI, OpenAI-compatible providers and Ollama. Images stay in the history for follow-up questions, and `to_xml()` saves them as file references
+- **`/image <path>` in `llm7shi chat`** - Attaches an image to the next message; `/image` lists and `/image clear` discards the waiting images
+
+### Fixed
+- **`include_thoughts=False` with `--completion` on real OpenAI** - No longer fails with "Unknown parameter: 'chat_template_kwargs'"; thinking is stopped with `reasoning_effort="none"` as on the Responses API
+
 ## [0.23.0] - 2026-10-07
 
 ### Added

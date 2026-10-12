@@ -154,4 +154,4 @@ The thinking section is still there despite `--no-think`. llm7shi discards these
 
 OpenRouter and Ollama also suppress reasoning correctly. The inability to disable reasoning is therefore specific to using Gemma through the Gemini API.
 
-Related: [20260607-openrouter-reasoning.md](20260607-openrouter-reasoning.md) (OpenRouter reasoning control), [examples/gemma4.md](../examples/gemma4.md) (the English example walkthrough).
+Related: [20260607-openrouter-reasoning.md](20260607-openrouter-reasoning.md) (OpenRouter reasoning control), [20261012-image-input.md](20261012-image-input.md) (the same kind of side-by-side comparison for image input), [examples/gemma4.md](../examples/gemma4.md) (the English example walkthrough).

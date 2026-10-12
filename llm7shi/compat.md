@@ -40,7 +40,8 @@ As the library evolved, we realized that different LLM providers have significan
 - Automatic format detection via `is_openai_messages()` utility
 - Role mapping: `assistant` → `model` for Gemini API compatibility
 - System prompt conflict detection: raises error if provided in both messages and parameter
-- Provider-specific handling: Gemini converts to Content objects, OpenAI/Ollama use messages directly
+- Provider-specific handling: Gemini converts to Content objects, OpenAI/Ollama use messages directly except for messages carrying images
+- Optional `images` key on user messages, converted per provider (see `image.md` for why it is a key rather than list content)
 
 ## Key Design Decisions
 

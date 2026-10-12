@@ -179,6 +179,17 @@ Key topics:
 - OpenRouter: `enabled: false` confirmed to stop reasoning; `exclude: true` measured as hiding it
 - Why local servers (Ollama, llama.cpp) cannot hide reasoning server-side
 
+### [20261012-image-input.md](20261012-image-input.md) - Image Input Across Providers
+How Gemini, OpenAI (Chat Completions and Responses API) and Ollama each take images, with sample code, and how llm7shi abstracts them into an `images` key on user messages.
+
+Key topics:
+- Gemini `Part.from_bytes`/Files API/`from_uri`, OpenAI `image_url` vs. `input_image` parts with data URLs, Ollama's `images` list and its path-or-Base64 guessing
+- Comparison table of where images go, local-file handling, MIME types, and detail control
+- An `images` key instead of list `content`, so text-only requests stay unchanged
+- `Image.load()` normalization and the per-provider conversions, images placed before text everywhere
+- `Client(images=...)` keeping images in history, XML file references, and `/image` in `llm7shi chat`
+- What was left out (URLs, file stores, PIL, `detail`/`media_resolution`) and open points for real-API checks
+
 ## Document Naming Convention
 
 Documents follow the format: `YYYYMMDD-topic-name.md`

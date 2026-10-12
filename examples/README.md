@@ -129,6 +129,17 @@ Features:
 uv run examples/client.py [-m MODEL]
 ```
 
+### [image.py](image.py) - Image Input
+Describes an image with `Client(...)(prompt, images=[...])`, then asks a follow-up question that relies on the image kept in the history. See [docs/20261012-image-input.md](../docs/20261012-image-input.md) for the provider APIs behind it.
+
+Features:
+- The same `images=[...]` call for every provider (needs a vision-capable model)
+- Without an argument, a test picture is drawn in memory with the standard library and passed as bytes; pass a file path to describe your own image
+
+```bash
+uv run examples/image.py [IMAGE] [-m MODEL]
+```
+
 ### [openrouter.py](openrouter.py) - OpenRouter Reasoning Control
 Demonstrates how `include_thoughts` controls the reasoning behavior of thinking-capable models via OpenRouter, using a free tier model.
 

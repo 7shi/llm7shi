@@ -25,6 +25,7 @@ llm7shi is intentionally a **thin wrapper** around LLM APIs - it doesn't attempt
 - **Production-Ready Error Handling**: Built-in retry logic for API errors (429, 500, 502, 503) respecting API-suggested retry delays
 - **Streaming Output**: Both text and schema-based generation support real-time streaming
 - **Thinking Process Visualization**: Leverage thinking capabilities in Gemini 2.5, Ollama models, OpenAI reasoning models (o1/o3/o4/gpt-5 family, via the Responses API), and reasoning-capable custom endpoints
+- **Image Input**: Attach images to prompts with the same code for every provider
 - **Schema-based Generation**: JSON schema and Pydantic model support for structured outputs
 - **Terminal Formatting**: Convert Markdown formatting to colored terminal output
 - **Progress Display** (optional `statusline` extra): Rich-based progress bars that coexist with streamed model output
@@ -122,6 +123,18 @@ response = generate_with_schema(["Hello"], model="openai:gpt-4.1-mini")
 response = generate_with_schema(["Hello"], model="google:gemini-2.5-flash")
 response = generate_with_schema(["Hello"], model="groq:llama-3.1-8b-instant")
 ```
+
+### Image Input
+
+```python
+from llm7shi import Client
+
+client = Client(model="ollama:gemma3:4b")
+client("What is in this image?", images=["photo.jpg"])
+client("What color is it?")  # the image stays in the history
+```
+
+For how each provider takes images and how llm7shi unifies them, see [docs/20261012-image-input.md](docs/20261012-image-input.md).
 
 See [llm7shi/README.md](llm7shi/README.md) for comprehensive multi-provider examples including OpenRouter, X.AI, Cerebras, custom endpoints, and message formats.
 

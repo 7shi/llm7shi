@@ -112,10 +112,8 @@ class TestChatCompletionsReasoningControl:
         mock_client.chat.completions.create.return_value = iter([])
         generate_content(
             messages=[{"role": "user", "content": "Test"}],
-            model="qwen3.8",
             file=None,
-            base_url="http://localhost:8080/v1",
-            **kwargs,
+            **{"model": "qwen3.8", "base_url": "http://localhost:8080/v1", **kwargs},
         )
         return mock_client.chat.completions.create.call_args.kwargs
 
@@ -138,6 +136,17 @@ class TestChatCompletionsReasoningControl:
     def test_reasoning_effort_none_omits_param(self, mock_openai_class):
         call_kwargs = self._run(mock_openai_class)
         assert "reasoning_effort" not in call_kwargs
+
+    @patch('llm7shi.openai.OpenAI')
+    @patch('llm7shi.openai.USE_COMPLETION', True)
+    def test_real_openai_disables_thinking_via_effort(self, mock_openai_class, monkeypatch):
+        # real OpenAI rejects chat_template_kwargs as an unknown parameter
+        monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+        call_kwargs = self._run(mock_openai_class, include_thoughts=False, base_url=None, model="gpt-6-luna")
+        assert call_kwargs["reasoning_effort"] == "none"
+        assert "extra_body" not in call_kwargs
+        call_kwargs = self._run(mock_openai_class, include_thoughts=False, base_url=None, model="gpt-4.1-mini")
+        assert "reasoning_effort" not in call_kwargs and "extra_body" not in call_kwargs
 
     @patch('llm7shi.openai.OpenAI')
     def test_preserves_existing_extra_body(self, mock_openai_class):

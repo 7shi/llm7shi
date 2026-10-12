@@ -10,6 +10,8 @@ from typing import Dict, Any, IO, Iterator, List, Union, Type
 
 from pydantic import BaseModel
 
+from .image import load_images
+
 
 @contextmanager
 def locked(path: Path, mode: str, retry_interval: float = 0.5, timeout: float = 5.0) -> Iterator[IO[str]]:
@@ -68,6 +70,8 @@ def do_show_params(contents, *, model=None, file=sys.stdout, **kwargs):
             role = msg.get("role", "unknown")
             content = msg.get("content", "")
             print(f"> [{role}]", file=file)
+            for image in load_images(msg.get("images")):
+                print(f"> [image: {image.describe()}]", file=file)
             for line in content.splitlines():
                 print(">", line, file=file)
     else:
@@ -293,6 +297,12 @@ def is_openai_messages(contents: Union[List[str], List[Dict[str, str]]]) -> bool
             # Validate role values
             if item["role"] not in ["system", "user", "assistant"]:
                 raise ValueError(f"Invalid role at index {i}: '{item['role']}' (must be 'system', 'user', or 'assistant')")
+            # Fail here rather than let a converter drop the key silently
+            if "images" in item:
+                if item["role"] != "user":
+                    raise ValueError(f"Invalid message format at index {i}: 'images' is only allowed on 'user' messages")
+                if not isinstance(item["images"], (list, tuple)):
+                    raise ValueError(f"Invalid message format at index {i}: 'images' must be a list")
         return True
     else:
         raise ValueError("Invalid contents format: must be List[str] or List[Dict[str, str]]")
@@ -311,7 +321,7 @@ def openai_messages_to_contents(messages: List[Dict[str, str]]) -> tuple[List, U
         ValueError: If multiple system messages are found
 
     Note:
-        - 'user' role maps to role='user'
+        - 'user' role maps to role='user', with any 'images' as inline image parts
         - 'assistant' role maps to role='model' (Gemini terminology)
         - 'system' role is extracted and returned separately
     """
@@ -331,13 +341,13 @@ def openai_messages_to_contents(messages: List[Dict[str, str]]) -> tuple[List, U
                 raise ValueError("Multiple system messages found in messages list")
             system_prompt = content
         elif role == "user":
-            # Map to Gemini user role
-            contents.append(
-                types.Content(
-                    role="user",
-                    parts=[types.Part(text=content)]
-                )
-            )
+            # Map to Gemini user role; images go before the text, as Gemini recommends
+            parts = [
+                types.Part.from_bytes(data=image.data, mime_type=image.mime_type)
+                for image in load_images(msg.get("images"))
+            ]
+            parts.append(types.Part(text=content))
+            contents.append(types.Content(role="user", parts=parts))
         elif role == "assistant":
             # Map to Gemini model role
             contents.append(

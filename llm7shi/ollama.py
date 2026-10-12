@@ -2,6 +2,7 @@ import sys
 import ollama
 from typing import List, Dict, Any, Optional
 
+from .image import load_images
 from .response import Response
 from .monitor import StreamProcessor
 from .stream import StreamGenerator
@@ -81,6 +82,13 @@ def generate_content(
         if "thinking" not in model_info.capabilities:
             kwargs["think"] = False  # Workaround: graceful fallback for unsupported models
     
+    # The ollama SDK takes `images` natively; pass bytes so it never has to guess
+    # whether a string is a path or Base64
+    ollama_messages = [
+        {**msg, "images": [image.data for image in load_images(msg["images"])]} if msg.get("images") else msg
+        for msg in messages
+    ]
+
     generator = OllamaStreamGenerator(
         model=model,
         config=kwargs,
@@ -89,6 +97,6 @@ def generate_content(
         max_length=max_length,
         check_repetition=check_repetition,
         client=client,
-        messages=messages,
+        messages=ollama_messages,
     )
     return generator.generate()

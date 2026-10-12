@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from .response import Response
 from .usage import Usage
 from .compat import generate_with_schema
+from .image import ImageSource, load_images
 from .xml import messages_to_xml, xml_to_str, xml_to_messages
 from .terminal import error
 from .utils import create_json_descriptions_prompt
@@ -132,6 +133,7 @@ class Client:
         # only turn-specific args here; session-wide config lives on self from __init__
         prompt: Union[str, List[str]],
         schema: Union[Dict[str, Any], Type[BaseModel], None] = None,
+        images: Optional[List[ImageSource]] = None,
     ) -> Response:
         """Call LLM with quality retry and automatically add query/response to history.
 
@@ -147,6 +149,10 @@ class Client:
                 boundaries as structure (e.g. so a later message reads as "the
                 question about the text above" rather than part of the text).
             schema: JSON schema for structured output, Pydantic model, or None for plain text
+            images: Images (file paths, `Path`s or bytes) attached to the last
+                prompt message. They are read once here and kept in the history,
+                so later turns can still refer to them, at the cost of resending them
+                (and paying their input tokens) on every turn.
 
         With `add_json_descriptions=True`, a schema call also appends the schema's
         field descriptions as a final user message, so providers that ignore
@@ -156,11 +162,15 @@ class Client:
             The final checkable Response object
         """
         prompts = [prompt] if isinstance(prompt, str) else prompt
+        prompt_messages = [{'role': 'user', 'content': p} for p in prompts]
+        if images:
+            # attached before the description prompt is appended, so they stay with
+            # the caller's own text rather than the generated schema instructions
+            prompt_messages[-1]['images'] = load_images(images)
         if schema is not None and self.add_json_descriptions:
             description_prompt = create_json_descriptions_prompt(schema)
             if description_prompt:  # empty when the schema carries no descriptions at all
-                prompts = list(prompts) + [description_prompt]
-        prompt_messages = [{'role': 'user', 'content': p} for p in prompts]
+                prompt_messages.append({'role': 'user', 'content': description_prompt})
         messages = self.history.copy() + prompt_messages
 
         # Quality retry loop

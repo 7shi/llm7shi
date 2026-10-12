@@ -4,6 +4,7 @@ import os
 from typing import List, Dict, Any, Optional
 from openai import OpenAI
 
+from .image import load_images
 from .response import Response
 from .monitor import StreamProcessor, GptOssTemplateFilter
 from .stream import StreamGenerator
@@ -54,10 +55,34 @@ def _messages_to_responses_input(messages: List[Dict[str, Any]]):
         if role == "system":
             instructions = content
         elif role == "user":
-            input_items.append({"role": "user", "content": [{"type": "input_text", "text": content}]})
+            parts = [
+                {"type": "input_image", "image_url": image.to_data_url()}
+                for image in load_images(msg.get("images"))
+            ]
+            parts.append({"type": "input_text", "text": content})
+            input_items.append({"role": "user", "content": parts})
         elif role == "assistant":
             input_items.append({"role": "assistant", "content": [{"type": "output_text", "text": content}]})
     return instructions, input_items
+
+
+def _messages_to_chat_messages(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Expand each message's `images` key into Chat Completions content parts.
+
+    Only messages that carry images are rewritten, so text-only requests stay
+    exactly as before for servers whose templates don't handle list content.
+    """
+    result = []
+    for msg in messages:
+        images = load_images(msg.get("images"))
+        if not images:
+            # drop an empty `images` key, which the API would reject as unknown
+            result.append({k: v for k, v in msg.items() if k != "images"} if "images" in msg else msg)
+            continue
+        parts = [{"type": "image_url", "image_url": {"url": image.to_data_url()}} for image in images]
+        parts.append({"type": "text", "text": msg["content"]})
+        result.append({"role": msg["role"], "content": parts})
+    return result
 
 
 def _response_format_to_text_format(response_format: Dict[str, Any]) -> Dict[str, Any]:
@@ -302,7 +327,13 @@ def generate_content(
     completion_kwargs = dict(kwargs)
     if reasoning_effort is not None:
         completion_kwargs["reasoning_effort"] = reasoning_effort
-    if not include_thoughts:
+    if not include_thoughts and effective_base_url is None:
+        # real OpenAI forced onto Chat Completions (USE_COMPLETION) rejects
+        # chat_template_kwargs as an unknown parameter; stop the thinking through
+        # reasoning_effort instead, as the Responses API branch above does
+        if not NON_REASONING_MODEL_RE.match(model):
+            completion_kwargs["reasoning_effort"] = reasoning_effort or "none"
+    elif not include_thoughts:
         extra_body = dict(completion_kwargs.get("extra_body") or {})
         chat_template_kwargs = dict(extra_body.get("chat_template_kwargs") or {})
         chat_template_kwargs["enable_thinking"] = False
@@ -317,7 +348,7 @@ def generate_content(
         max_length=max_length,
         check_repetition=check_repetition,
         client=client,
-        messages=messages,
+        messages=_messages_to_chat_messages(messages),
         needs_gpt_oss_filter=needs_gpt_oss_filter,
     )
     return generator.generate()

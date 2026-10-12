@@ -64,6 +64,8 @@ from .utils import (
 
 from .client import Client
 
+from .image import Image
+
 from .monitor import (
     StreamMonitor,
     StreamProcessor,
@@ -107,4 +109,6 @@ __all__ = [
     "StreamGenerator",
     # client.py
     "Client",
+    # image.py
+    "Image",
 ]

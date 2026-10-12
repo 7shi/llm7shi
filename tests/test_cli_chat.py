@@ -102,9 +102,9 @@ def test_usage_recorded_for_failed_turn(monkeypatch, tmp_path, capsys):
     from llm7shi.client import Client
     original = Client.__call__
 
-    def call(self, prompt, schema=None):
+    def call(self, prompt, schema=None, **kwargs):
         self.usages.append(Usage(raw={"input_tokens": 5}))
-        return original(self, prompt, schema)
+        return original(self, prompt, schema, **kwargs)
 
     monkeypatch.setattr(Client, "__call__", call)
     _run(monkeypatch, ["one"], consume_then_fail, ("openai:gpt-x",))
@@ -130,6 +130,47 @@ def test_error_keeps_session(monkeypatch, capsys):
     assert "RuntimeError: boom" in capsys.readouterr().err
     # the failed turn is not in history, so the second call sends only its own prompt
     assert calls[1] == [{"role": "user", "content": "second"}]
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 16
+
+
+def test_image_attached_to_next_message(monkeypatch, tmp_path, capsys):
+    path = tmp_path / "my image.png"  # space: the rest of the line is one path
+    path.write_bytes(PNG)
+    gen = _run(monkeypatch, [f"/image {path}", "/image", "Describe", "Again"], _reply)
+    out = capsys.readouterr().out
+    assert out.count(f"image: {path}, image/png") == 2  # on add and on listing
+    first = gen.call_args_list[0].args[0]
+    assert [image.data for image in first[0]["images"]] == [PNG]
+    # sent once: the next message has none of its own, only the copy in history
+    second = gen.call_args_list[1].args[0]
+    assert "images" not in second[-1] and second[0]["images"] == first[0]["images"]
+
+
+def test_image_errors_and_clear(monkeypatch, tmp_path, capsys):
+    path = tmp_path / "a.png"
+    path.write_bytes(PNG)
+    gen = _run(monkeypatch, [f"/image {tmp_path / 'missing.png'}", f"/image {path}", "/image clear", "/image", "Hi"], _reply)
+    captured = capsys.readouterr()
+    assert "FileNotFoundError" in captured.err
+    assert "images cleared" in captured.out and "no images" in captured.out
+    assert "images" not in gen.call_args.args[0][0]
+
+
+def test_image_kept_after_failed_turn(monkeypatch, tmp_path, capsys):
+    path = tmp_path / "a.png"
+    path.write_bytes(PNG)
+    calls = []
+
+    def flaky(messages, **kwargs):
+        calls.append(messages)
+        if len(calls) == 1:
+            raise RuntimeError("boom")
+        return _reply(messages, **kwargs)
+
+    _run(monkeypatch, [f"/image {path}", "first", "second"], flaky)
+    assert [image.data for image in calls[1][0]["images"]] == [PNG]
 
 
 def test_format_stats():

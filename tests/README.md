@@ -93,6 +93,11 @@ Unit tests for the XML serialization/deserialization helper functions in `llm7sh
 
 **Key Features**: CDATA escaping, roundtrip data integrity, flat formatting style (no indentation, newline-separated), handling of empty content.
 
+#### [test_image.py](test_image.py) - Image Input Tests
+Unit tests for `llm7shi/image.py` and the `images` message key across modules.
+
+**Key Features**: Loading paths/bytes with MIME detection, user-only validation, parameter display, conversion for Gemini, the Responses API, Chat Completions (text-only messages left untouched) and Ollama, XML references round trip, `Client` attaching images to the last prompt and keeping them in history.
+
 #### [test_client.py](test_client.py) - LLM Client Tests
 Unit tests for the stateful Client implementation in `llm7shi/client.py`.
 
@@ -106,7 +111,7 @@ Unit tests for the `llm7shi` command in `llm7shi/cli/__init__.py`.
 #### [test_cli_chat.py](test_cli_chat.py) - Chat Command Tests
 Unit tests for `llm7shi chat` in `llm7shi/cli/chat.py`, with generation mocked and input fed until a simulated Ctrl+D.
 
-**Key Features**: Per-turn usage line with input/output tokens/s, `/think` showing and toggling `include_thoughts`, `/clear` emptying the history, `/help` and `/exit`, usage recorded once on exit for `openai:`/`gpt-` models or `--save-usage` (also on Ctrl+C, including attempts of a failed turn), an API error keeping the session alive without adding the failed prompt to history, `format_stats()` formatting, and `token_rates()` excluding reasoning tokens and thinking time (falling back to all output when no reasoning count is reported).
+**Key Features**: Per-turn usage line with input/output tokens/s, `/think` showing and toggling `include_thoughts`, `/image` attaching an image to the next message only (listing, clearing, a bad path, kept after a failed turn), `/clear` emptying the history, `/help` and `/exit`, usage recorded once on exit for `openai:`/`gpt-` models or `--save-usage` (also on Ctrl+C, including attempts of a failed turn), an API error keeping the session alive without adding the failed prompt to history, `format_stats()` formatting, and `token_rates()` excluding reasoning tokens and thinking time (falling back to all output when no reasoning count is reported).
 
 #### [test_cli_models.py](test_cli_models.py) - Model Listing Command Tests
 Unit tests for `llm7shi models` in `llm7shi/cli/models.py`, with the OpenRouter fetch mocked.

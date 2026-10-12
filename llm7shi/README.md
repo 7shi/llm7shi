@@ -188,6 +188,7 @@ XML serialization/deserialization utilities for message logs, with flat style fo
 - `xml_to_str()` - Serialize a minidom Document object to a flat XML string (no indentation, newline-separated)
 - `xml_to_messages()` - Convert a minidom Document back to a list of message dicts
 - CDATA end sequence (`]]>`) escape/unescape handling to prevent parsing errors
+- Message images saved as `<image src="..." mime="..."/>` references (Base64 only for images given as bytes) and read back on load
 
 
 ### [client.py](client.py) - LLM Client
@@ -202,8 +203,19 @@ Stateful LLM client encapsulating chat history tracking, XML serialization integ
 - Auto-appending conversation query/responses to history
 - `usages` list collecting every call's `Usage`, including quality retries, for `sum(client.usages)`; `show_usage=True` also prints each one as it arrives
 - `to_xml()` and `load_xml()` helper methods for seamless history persistence
+- `images=[...]` attaches images (paths, `Path`s or bytes) to the turn's last prompt message; they stay in the history for later turns
 
 
+
+### [image.py](image.py) - Image Input
+Normalizes image sources for the `images` key of user messages, which each provider path converts into its own format. For the raw provider APIs behind it, see [docs/20261012-image-input.md](../docs/20261012-image-input.md).
+
+**Documentation**: [image.md](image.md)
+
+**Key Features**:
+- `Image.load(source)` - Read a file path, `Path` or bytes into `Image(data, mime_type, path)`; the MIME type comes from the extension or, for bytes, the PNG/JPEG/GIF/WebP signature
+- `to_data_url()` / `to_base64()` for providers that take encoded images
+- `load_images()` - Normalize a message's `images` list
 
 ### [monitor.py](monitor.py) - Stream Output Monitoring
 Stream monitoring for output quality control, including repetition detection and length limits.
@@ -264,7 +276,7 @@ Lists the models a provider offers, to pick a value for the `model` argument. Cu
   uv run llm7shi chat openrouter:google/gemma-4-31b-it:free
   ```
 - Each turn ends with an `input:N (N tps) | output:N (N tps) | ...` line (usage summed over quality retries; tokens/s from the final attempt's `Response` timestamps: input over the time to the first chunk, which includes network latency, and output over the answer's own span using answer tokens only, since OpenAI and Gemini don't stream their thinking in full)
-- `/think` shows whether thinking is on (default on), `/think on|off` switches it; `/clear` clears the conversation history; `/help`; `/exit` or Ctrl+D to quit
+- `/think` shows whether thinking is on (default on), `/think on|off` switches it; `/image <path>` attaches an image to the next message (`/image` lists, `/image clear` discards; kept after a failed turn); `/clear` clears the conversation history; `/help`; `/exit` or Ctrl+D to quit
 - An API error is reported and the session continues; the failed prompt is not added to history
 - For `openai:`/`gpt-` models, or any model with `--save-usage` (the rule from [docs/20260924-usage-log.md](../docs/20260924-usage-log.md)), the session's usage is appended to `usage.jsonl` on exit (Ctrl+C included) and today's totals for the model are printed
 
@@ -333,6 +345,12 @@ response = generate_with_schema(
 response = generate_with_schema(
     contents=["Your prompt"],
     model="llama.cpp:my-model"
+)
+
+# Images go in an `images` key on user messages (paths, Paths or bytes)
+response = generate_with_schema(
+    [{"role": "user", "content": "Describe this image.", "images": ["photo.jpg"]}],
+    model="google:gemini-2.5-flash",
 )
 
 # Multi-turn conversation with message format
