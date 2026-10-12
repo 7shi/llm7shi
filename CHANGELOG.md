@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-10-12
+
 ### Added
 - **Image input** - Attach images (file paths or bytes) with `client(prompt, images=[...])`, or via an `images` key on user messages in `generate_with_schema()`; works with Gemini, OpenAI, OpenAI-compatible providers and Ollama. Images stay in the history for follow-up questions, and `to_xml()` saves them as file references
 - **`/image <path>` in `llm7shi chat`** - Attaches an image to the next message; `/image` lists and `/image clear` discards the waiting images
