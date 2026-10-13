@@ -46,6 +46,31 @@ def test_free_filter():
     assert [r[0] for r in _rows(format_openrouter_models(MODELS, free=True))] == ["a/model:free"]
 
 
+EXTRA = [
+    {"id": "b/zero", "pricing": {"prompt": "0", "completion": "0"}},
+    {"id": "c/priced:free", "pricing": {"prompt": "0", "completion": "0.000001"}},
+    {"id": "d/no-pricing"},
+    {
+        "id": "e/audio", "pricing": {"prompt": "0", "completion": "0"},
+        "architecture": {"output_modalities": ["text", "audio"]},
+    },
+]
+
+
+def test_free_filter_suffix_or_price():
+    # a ":free" suffix or zero prices is enough; models without pricing or with
+    # non-text output (billed outside the token prices) are excluded
+    rows = _rows(format_openrouter_models(MODELS + EXTRA, free=True))
+    assert [r[0] for r in rows] == ["a/model:free", "b/zero", "c/priced:free"]
+
+
+def test_free_warns_on_priced_suffix(capsys):
+    with patch("llm7shi.cli.models.fetch_openrouter_models", return_value=MODELS + EXTRA):
+        assert main(["models", "openrouter", "--free"]) == 0
+    err = capsys.readouterr().err
+    assert "c/priced:free" in err and "a/model:free" not in err
+
+
 def test_cli_dispatch(capsys):
     with patch("llm7shi.cli.models.fetch_openrouter_models", return_value=MODELS):
         assert main(["models", "openrouter", "--free"]) == 0

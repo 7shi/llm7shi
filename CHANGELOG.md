@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **`llm7shi models openrouter --free`** - Also includes zero-priced text-output models (`IN$/M` and `OUT$/M` both 0) that lack the `:free` ID suffix, and warns about `:free` models with a nonzero price
+
 ## [0.24.0] - 2026-10-12
 
 ### Added

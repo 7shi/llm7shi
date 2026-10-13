@@ -4,6 +4,7 @@ Run with: uv run llm7shi models openrouter [--free]
 """
 import argparse
 import json
+import sys
 import urllib.request
 
 OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
@@ -83,9 +84,37 @@ def _openrouter_row(model: dict) -> tuple[str, ...]:
     )
 
 
+def _zero_priced(model: dict) -> bool:
+    # routers (-1) and models without pricing are not zero-priced
+    pricing = model.get("pricing") or {}
+    try:
+        return all(float(pricing[k]) == 0 for k in ("prompt", "completion"))
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def _text_only_output(model: dict) -> bool:
+    outputs = model.get("architecture", {}).get("output_modalities") or ["text"]
+    return set(outputs) == {"text"}
+
+
+def _is_free(model: dict) -> bool:
+    # either signal counts: some zero-priced models lack the ":free" suffix. Zero
+    # prices only cover text tokens, so models that also output e.g. audio (Lyria)
+    # are billed in a way the pricing does not show and are not counted as free.
+    if model["id"].endswith(":free"):
+        return True
+    return _zero_priced(model) and _text_only_output(model)
+
+
+def priced_free_ids(models: list[dict]) -> list[str]:
+    """IDs that end with ':free' but are not zero-priced; not expected to occur."""
+    return sorted(m["id"] for m in models if m["id"].endswith(":free") and not _zero_priced(m))
+
+
 def format_openrouter_models(models: list[dict], free: bool = False) -> str:
     if free:
-        models = [m for m in models if m["id"].endswith(":free")]
+        models = [m for m in models if _is_free(m)]
     rows = [_OPENROUTER_HEADER] + [_openrouter_row(m) for m in sorted(models, key=lambda m: m["id"])]
     widths = [max(len(r[i]) for r in rows) for i in range(len(_OPENROUTER_HEADER))]
     # left-align the text columns (ID, INPUT, THINK, TOOLS, JSON, EXPIRES), right-align numbers
@@ -111,12 +140,18 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
                     "enabled, -=no reasoning. JSON: schema=structured outputs, "
                     "mode=JSON mode only.",
     )
-    openrouter.add_argument("--free", action="store_true", help="Only show models whose ID ends with ':free'")
+    openrouter.add_argument("--free", action="store_true", help="Only show models whose ID ends with ':free', or text-output models whose input and output prices are both 0")
 
     args = parser.parse_args(argv)
 
     if args.provider == "openrouter":
-        print(format_openrouter_models(fetch_openrouter_models(), free=args.free))
+        models = fetch_openrouter_models()
+        print(format_openrouter_models(models, free=args.free))
+        if args.free:
+            # listed anyway (the suffix may be right and the price stale), but flagged
+            # after the table so the inconsistency is not missed
+            for model_id in priced_free_ids(models):
+                print(f"warning: {model_id} ends with ':free' but its price is not 0", file=sys.stderr)
         return 0
 
     parser.error(f"unknown provider: {args.provider}")  # pragma: no cover
