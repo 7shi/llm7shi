@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-10-18
+
 ### Added
 - **`--completions` for `llm7shi chat`** - Forces Chat Completions instead of the Responses API for real OpenAI, like the examples' flag
 - **`sarashina:` model prefix** - SB Intuitions' Sarashina API (`SARASHINA_API_KEY`, default model `sarashina3-mini`), with token usage reported as for other providers
