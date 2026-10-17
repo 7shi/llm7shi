@@ -363,14 +363,14 @@ def openai_messages_to_contents(messages: List[Dict[str, str]]) -> tuple[List, U
 
 
 def parse_model_args(description: Union[str, None] = None, default_model="ollama:", parser=None):
-    """Add -m/--model and --completion to a parser and return the parsed args.
+    """Add -m/--model and --completions to a parser and return the parsed args.
 
     Lives in the library rather than examples/ so any script can reuse the same
     options. Builds the parser from `description` (typically `__doc__`) so the
     common case is a one-liner; pass `parser` instead when a script needs its
     own arguments added before parsing.
 
-    --completion forces llm7shi.openai.USE_COMPLETION, so real OpenAI (no custom
+    --completions forces llm7shi.openai.USE_COMPLETIONS, so real OpenAI (no custom
     base_url) falls back to Chat Completions instead of the Responses API
     (see llm7shi/openai.py).
     """
@@ -384,13 +384,13 @@ def parse_model_args(description: Union[str, None] = None, default_model="ollama
         help="Model name with optional vendor prefix (e.g. openai:gpt-4.1-mini)",
     )
     parser.add_argument(
-        "--completion", action="store_true",
+        "--completions", action="store_true",
         help="Force Chat Completions instead of the Responses API for real OpenAI",
     )
     args = parser.parse_args()
 
-    if args.completion:
+    if args.completions:
         import llm7shi.openai
-        llm7shi.openai.USE_COMPLETION = True
+        llm7shi.openai.USE_COMPLETIONS = True
 
     return args

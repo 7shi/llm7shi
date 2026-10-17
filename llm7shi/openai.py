@@ -14,7 +14,7 @@ DEFAULT_MODEL = "gpt-5.6-luna"
 
 # Set to True to force Chat Completions even against real OpenAI (e.g. if the
 # Responses API misbehaves); flipped as a whole-module escape hatch, not per-call.
-USE_COMPLETION = False
+USE_COMPLETIONS = False
 
 # Legacy non-reasoning OpenAI models: the Responses API rejects the `reasoning`
 # param on these, so `reasoning` is never sent for them regardless of the caller's
@@ -288,7 +288,7 @@ def generate_content(
     # from either the `model@base_url` syntax or OPENAI_BASE_URL) always goes through
     # the Responses API; OpenAI-compatible endpoints keep using Chat Completions,
     # since they don't implement Responses.
-    if not USE_COMPLETION and effective_base_url is None:
+    if not USE_COMPLETIONS and effective_base_url is None:
         instructions, input_items = _messages_to_responses_input(messages)
 
         responses_kwargs = dict(kwargs)
@@ -328,7 +328,7 @@ def generate_content(
     if reasoning_effort is not None:
         completion_kwargs["reasoning_effort"] = reasoning_effort
     if not include_thoughts and effective_base_url is None:
-        # real OpenAI forced onto Chat Completions (USE_COMPLETION) rejects
+        # real OpenAI forced onto Chat Completions (USE_COMPLETIONS) rejects
         # chat_template_kwargs as an unknown parameter; stop the thinking through
         # reasoning_effort instead, as the Responses API branch above does
         if not NON_REASONING_MODEL_RE.match(model):

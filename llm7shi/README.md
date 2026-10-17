@@ -93,7 +93,7 @@ Direct OpenAI API wrapper with streaming support and monitoring capabilities.
 - Secure API key management via `api_key_env` parameter with safe defaults
 - gpt-oss template filter for reasoning-capable models (model name `"llama.cpp/gpt-oss"` serves as client-side template identifier)
 - Thoughts capture and real-time display
-- Real OpenAI (no `base_url`) streams via the Responses API, capturing a reasoning model's summary in `Response.thoughts`; tune with `include_thoughts` (default `True`) and `reasoning_effort` (`"none"`/`"minimal"`/`"low"`/`"medium"`/`"high"`/`"xhigh"`/`"max"`, default `"medium"`), or set `llm7shi.openai.USE_COMPLETION = True` to force Chat Completions everywhere
+- Real OpenAI (no `base_url`) streams via the Responses API, capturing a reasoning model's summary in `Response.thoughts`; tune with `include_thoughts` (default `True`) and `reasoning_effort` (`"none"`/`"minimal"`/`"low"`/`"medium"`/`"high"`/`"xhigh"`/`"max"`, default `"medium"`), or set `llm7shi.openai.USE_COMPLETIONS = True` to force Chat Completions everywhere
 
 **Note**: This module is optional and not exported in `__init__.py`. Import explicitly:
 ```python

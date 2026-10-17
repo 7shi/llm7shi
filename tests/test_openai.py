@@ -138,7 +138,7 @@ class TestChatCompletionsReasoningControl:
         assert "reasoning_effort" not in call_kwargs
 
     @patch('llm7shi.openai.OpenAI')
-    @patch('llm7shi.openai.USE_COMPLETION', True)
+    @patch('llm7shi.openai.USE_COMPLETIONS', True)
     def test_real_openai_disables_thinking_via_effort(self, mock_openai_class, monkeypatch):
         # real OpenAI rejects chat_template_kwargs as an unknown parameter
         monkeypatch.delenv("OPENAI_BASE_URL", raising=False)

@@ -40,12 +40,12 @@ generate_with_schema(["Your prompt"], model="ollama:")
 
 ### Model Selection
 
-Most examples accept a `-m`/`--model` option to override the default `"ollama:"`, and a `--completion` flag to force OpenAI's Chat Completions API instead of the Responses API. Both come from `parse_model_args()` in [`llm7shi/utils.py`](../llm7shi/utils.py), so your own scripts can reuse the same options.
+Most examples accept a `-m`/`--model` option to override the default `"ollama:"`, and a `--completions` flag to force OpenAI's Chat Completions API instead of the Responses API. Both come from `parse_model_args()` in [`llm7shi/utils.py`](../llm7shi/utils.py), so your own scripts can reuse the same options.
 
 ```bash
 uv run examples/compat0.py -m openai:gpt-4.1-mini
 uv run examples/compat0.py -m google:gemini-2.5-flash
-uv run examples/compat0.py --completion  # force Chat Completions for real OpenAI
+uv run examples/compat0.py --completions  # force Chat Completions for real OpenAI
 uv run examples/compat0.py -m llama.cpp:dummy  # local llama-server, defaults to http://localhost:8080/v1
 OPENAI_BASE_URL=http://192.168.x.y:8080/v1 uv run examples/compat0.py -m llama.cpp:dummy  # llama-server on another host
 ```
