@@ -33,6 +33,11 @@ Because the Responses API rejects the `reasoning` param outright on legacy model
 
 For reasoning models, `include_thoughts=False` sends `reasoning={"effort": "none"}` rather than omitting `reasoning`. Omitting it only skipped the summary: the model still thought at its own default effort, unlike `include_thoughts=False` on the other providers, which stops the thinking itself. An explicit `reasoning_effort` replaces the `"none"` default, for models that do not accept `"none"` (e.g. `"minimal"` for gpt-5). See [20261007-disable-thinking.md](../docs/20261007-disable-thinking.md) for the measurements.
 
+### Required `api_key_env`
+**Problem**: A named `api_key_env` that was unset or empty fell back to the `"not-needed"` placeholder, the same one keyless endpoints get. For a provider that needs a real key, the request still went out and came back as an authentication error, or for some providers as a rate-limit error that the retry logic waited on.
+
+**Solution**: Naming `api_key_env` now means the key is required: an unset or empty variable raises `ValueError` before the client is built. Keyless endpoints (llama.cpp) are unaffected, since they don't name one and still get the placeholder.
+
 ### gpt-oss Template Filter Support
 **Problem**: Some OpenAI-compatible servers (particularly llama.cpp with gpt-oss template) emit special control tokens (`<|channel|>`, `<|message|>`, etc.) that separate reasoning process from final output, but these tokens would appear in raw output without filtering.
 

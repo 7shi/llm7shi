@@ -268,9 +268,11 @@ def generate_content(
     # client is created per request (not a global singleton) so base_url can vary per call;
     # connection pooling at the HTTP level keeps this efficient
     if api_key_env is not None:
-        # Use specified environment variable, falling back to a placeholder when unset
-        # (see below: openai>=3.7 rejects an empty api_key as "missing credentials")
-        api_key = os.environ.get(api_key_env) or "not-needed"
+        # A named key is required: failing here, before anything is sent, beats a
+        # placeholder that the server rejects as an auth error (or a rate-limit retry)
+        api_key = os.environ.get(api_key_env)
+        if not api_key:
+            raise ValueError(f"API key environment variable {api_key_env!r} is not set")
         client = OpenAI(base_url=base_url, api_key=api_key)
     elif effective_base_url is not None:
         # base_url specified (directly or via OPENAI_BASE_URL) but api_key_env is None:

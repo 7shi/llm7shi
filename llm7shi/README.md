@@ -433,6 +433,8 @@ export MY_PROXY_KEY="your-proxy-api-key"
 
 Then use with: `model="openai:gpt-4@http://my-proxy.com/v1|MY_PROXY_KEY"`
 
+If the variable named by `|api_key_env` (or a pre-configured provider's, such as `OPENROUTER_API_KEY`) is unset or empty, a `ValueError` is raised before any request is sent.
+
 **Security Note**: When using `@base_url` without `|api_key_env`, the library sends a non-functional placeholder instead of your real `OPENAI_API_KEY`, to prevent accidentally leaking it to untrusted servers.
 
 ### Local llama.cpp Server

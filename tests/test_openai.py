@@ -99,6 +99,31 @@ class TestOpenAIResponsesStreamGeneratorExtractUsage:
         assert gen.extract_usage(chunks) is None
 
 
+class TestApiKeyEnv:
+    """A named api_key_env is required: unset or empty fails before any request,
+    instead of sending a placeholder key to a server that expects a real one."""
+
+    @pytest.mark.parametrize("value", [None, ""])
+    @patch('llm7shi.openai.OpenAI')
+    def test_missing_key_raises_without_sending(self, mock_openai_class, monkeypatch, value):
+        if value is None:
+            monkeypatch.delenv("TEST_LLM7SHI_KEY", raising=False)
+        else:
+            monkeypatch.setenv("TEST_LLM7SHI_KEY", value)
+        with pytest.raises(ValueError, match="TEST_LLM7SHI_KEY"):
+            generate_content(messages=[{"role": "user", "content": "Test"}], file=None,
+                             model="m", base_url="https://example.com/v1", api_key_env="TEST_LLM7SHI_KEY")
+        mock_openai_class.assert_not_called()
+
+    @patch('llm7shi.openai.OpenAI')
+    def test_key_passed_to_client(self, mock_openai_class, monkeypatch):
+        monkeypatch.setenv("TEST_LLM7SHI_KEY", "secret")
+        mock_openai_class.return_value.chat.completions.create.return_value = iter([])
+        generate_content(messages=[{"role": "user", "content": "Test"}], file=None,
+                         model="m", base_url="https://example.com/v1", api_key_env="TEST_LLM7SHI_KEY")
+        mock_openai_class.assert_called_once_with(base_url="https://example.com/v1", api_key="secret")
+
+
 class TestChatCompletionsReasoningControl:
     """Chat Completions path (llama.cpp, vLLM, ...): reasoning_effort/include_thoughts
     must reach client.chat.completions.create() as the top-level reasoning_effort param
