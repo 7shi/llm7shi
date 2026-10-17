@@ -38,6 +38,11 @@ For reasoning models, `include_thoughts=False` sends `reasoning={"effort": "none
 
 **Solution**: Naming `api_key_env` now means the key is required: an unset or empty variable raises `ValueError` before the client is built. Keyless endpoints (llama.cpp) are unaffected, since they don't name one and still get the placeholder.
 
+### Optional `stream_options`
+**Problem**: Chat Completions only reports usage on OpenAI and OpenRouter when `stream_options={"include_usage": True}` is sent, but servers with a strict parameter allowlist (Sarashina) reject the request outright when it is.
+
+**Solution**: `send_stream_options` (default `True`) lets the caller omit the key. It is left out of the request entirely rather than sent as `None`, which the SDK would serialize as `null`. See [compat.md](compat.md) for the vendor that sets it.
+
 ### gpt-oss Template Filter Support
 **Problem**: Some OpenAI-compatible servers (particularly llama.cpp with gpt-oss template) emit special control tokens (`<|channel|>`, `<|message|>`, etc.) that separate reasoning process from final output, but these tokens would appear in raw output without filtering.
 

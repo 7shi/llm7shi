@@ -298,7 +298,7 @@ class TestBaseUrlAndApiKeyEnvParsing:
 
 
 class TestOpenAICompatibleVendors:
-    """Test OpenAI-compatible vendor prefixes (openrouter, groq, grok)"""
+    """Test OpenAI-compatible vendor prefixes (openrouter, groq, grok, sarashina)"""
     # Covers both automatic base_url/api_key_env defaults and that user-specified
     # @base_url|api_key_env overrides still take precedence
 
@@ -377,6 +377,29 @@ class TestOpenAICompatibleVendors:
         assert call_kwargs["model"] == "grok-4-1"
         assert call_kwargs["base_url"] == "https://api.x.ai/v1"
         assert call_kwargs["api_key_env"] == "XAI_API_KEY"
+
+    @patch('llm7shi.openai.generate_content')
+    def test_sarashina_default_model(self, mock_generate):
+        """Test sarashina: prefix with empty model uses default and drops stream_options"""
+        mock_generate.return_value = "response"
+
+        generate_with_schema(contents=["Test"], model="sarashina:")
+
+        call_kwargs = mock_generate.call_args.kwargs
+        assert call_kwargs["model"] == "sarashina3-mini"
+        assert call_kwargs["base_url"] == "https://api.sarashina.ai/v1"
+        assert call_kwargs["api_key_env"] == "SARASHINA_API_KEY"
+        # rejected with a 400 (Invalid JSON or disallowed fields)
+        assert call_kwargs["send_stream_options"] is False
+
+    @patch('llm7shi.openai.generate_content')
+    def test_other_vendors_send_stream_options(self, mock_generate):
+        """Only vendors that opt out drop stream_options; others need it for usage"""
+        mock_generate.return_value = "response"
+
+        generate_with_schema(contents=["Test"], model="groq:llama-3.3-70b-versatile")
+
+        assert mock_generate.call_args.kwargs["send_stream_options"] is True
 
     @patch('llm7shi.openai.generate_content')
     def test_openrouter_with_custom_url(self, mock_generate):

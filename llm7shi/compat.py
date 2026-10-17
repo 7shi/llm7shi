@@ -36,6 +36,13 @@ OPENAI_COMPATIBLE_VENDORS = {
         "api_key_env": "CEREBRAS_API_KEY",
         "default_model": "llama3.1-8b",
     },
+    "sarashina": {
+        "base_url": "https://api.sarashina.ai/v1",
+        "api_key_env": "SARASHINA_API_KEY",
+        "default_model": "sarashina3-mini",
+        # rejects stream_options with a 400 but puts usage in the last chunk anyway
+        "send_stream_options": False,
+    },
 }
 
 # Type alias for message content
@@ -117,7 +124,7 @@ def generate_with_schema(
         if vendor_prefix == "openrouter":
             extra_body = {"reasoning": {"enabled": include_thoughts}}
 
-        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, extra_body=extra_body)
+        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, extra_body=extra_body, send_stream_options=vendor_config.get("send_stream_options", True))
 
     elif vendor_prefix == "llama.cpp":
         # llama-server needs no API key and ignores the model name (it serves one model
@@ -224,6 +231,7 @@ def _generate_with_openai(
     extra_body=None,
     include_thoughts: bool = True,
     reasoning_effort: Optional[str] = None,
+    send_stream_options: bool = True,
 ) -> Response:
     """Generate with OpenAI API with streaming."""
     from .openai import DEFAULT_MODEL, generate_content
@@ -287,6 +295,7 @@ def _generate_with_openai(
         api_key_env=api_key_env,
         include_thoughts=include_thoughts,
         reasoning_effort=reasoning_effort,
+        send_stream_options=send_stream_options,
         **kwargs
     )
 

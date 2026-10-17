@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **`--completions` for `llm7shi chat`** - Forces Chat Completions instead of the Responses API for real OpenAI, like the examples' flag
+- **`sarashina:` model prefix** - SB Intuitions' Sarashina API (`SARASHINA_API_KEY`, default model `sarashina3-mini`), with token usage reported as for other providers
 
 ### Changed
 - **Missing API key fails before sending** - When the environment variable named by `|api_key_env` or a pre-configured provider (`OPENROUTER_API_KEY`, `GROQ_API_KEY`, ...) is unset or empty, a `ValueError` is raised instead of sending a placeholder key

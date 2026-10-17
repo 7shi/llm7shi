@@ -102,11 +102,12 @@ class OpenAIStreamGenerator(StreamGenerator):
     """OpenAI-specific stream generator."""
     # thoughts/text split mirrors the 🤔/💡 display convention from gemini.py and ollama.py
 
-    def __init__(self, *args, client=None, messages=None, needs_gpt_oss_filter=False, **kwargs):
+    def __init__(self, *args, client=None, messages=None, needs_gpt_oss_filter=False, send_stream_options=True, **kwargs):
         super().__init__(*args, **kwargs)
         self.client = client
         self.messages = messages
         self.needs_gpt_oss_filter = needs_gpt_oss_filter
+        self.send_stream_options = send_stream_options
         
         # State variables for chunk processing (reset on each attempt)
         self.content_filter = None
@@ -120,11 +121,14 @@ class OpenAIStreamGenerator(StreamGenerator):
         self.previous_thoughts_len = 0
         self.previous_text_len = 0
         
+        # OpenAI and OpenRouter return no usage without stream_options, but some
+        # servers (Sarashina) reject it with a 400 and send usage regardless
+        stream_options = {"stream_options": {"include_usage": True}} if self.send_stream_options else {}
         return self.client.chat.completions.create(
             model=self.model,
             messages=self.messages,
             stream=True,
-            stream_options={"include_usage": True},
+            **stream_options,
             **self.config
         )
 
@@ -244,6 +248,7 @@ def generate_content(
     api_key_env: str = None,
     include_thoughts: bool = True,  # Responses API: False disables thinking via reasoning.effort "none" and skips the summary; Chat Completions: False disables thinking via extra_body.chat_template_kwargs.enable_thinking
     reasoning_effort: str = None,  # Responses API: "none"/"minimal"/"low"/"medium"/"high"/"xhigh"/"max" (default: "medium", or "none" with include_thoughts=False); Chat Completions: forwarded as-is via the top-level reasoning_effort param (server-dependent, e.g. llama.cpp/vLLM)
+    send_stream_options: bool = True,  # Chat Completions: False omits stream_options for servers that reject it
     **kwargs
 ) -> Response:
     """Generate with OpenAI API with streaming and monitoring."""
@@ -352,5 +357,6 @@ def generate_content(
         client=client,
         messages=_messages_to_chat_messages(messages),
         needs_gpt_oss_filter=needs_gpt_oss_filter,
+        send_stream_options=send_stream_options,
     )
     return generator.generate()

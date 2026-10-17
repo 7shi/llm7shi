@@ -126,7 +126,7 @@ Unified interface for OpenAI, Gemini, and Ollama APIs, enabling seamless switchi
 - `generate_with_schema()` - Unified generation function
 - Vendor prefix support:
   - Core providers: "openai:gpt-4.1-mini", "google:gemini-2.5-flash", "ollama:qwen3:4b"
-  - OpenAI-compatible: "openrouter:google/gemma-4-31b-it:free", "groq:llama-3.1-8b-instant", "grok:grok-4-1", "cerebras:llama3.1-8b"
+  - OpenAI-compatible: "openrouter:google/gemma-4-31b-it:free", "groq:llama-3.1-8b-instant", "grok:grok-4-1", "cerebras:llama3.1-8b", "sarashina:sarashina3-mini"
   - Local llama-server: "llama.cpp:my-model" - defaults to `http://localhost:8080/v1` unless `OPENAI_BASE_URL` is already set
 - Base URL embedding support (e.g., "openai:model@http://localhost:8080/v1") - model name acts as client-side template identifier for llama-server
 - API key environment variable specification (e.g., "openai:model@http://proxy.com/v1|MY_PROXY_KEY")
@@ -342,6 +342,11 @@ response = generate_with_schema(
     model="cerebras:llama3.1-8b"  # Cerebras
 )
 
+response = generate_with_schema(
+    contents=["Your prompt"],
+    model="sarashina:"  # SB Intuitions Sarashina, default model: sarashina3-mini
+)
+
 # Local llama.cpp server (defaults to http://localhost:8080/v1)
 response = generate_with_schema(
     contents=["Your prompt"],
@@ -449,15 +454,16 @@ model="llama.cpp:my-model"
 ```
 
 ### OpenAI-Compatible Providers
-For pre-configured providers (OpenRouter, Groq, X.AI, Cerebras):
+For pre-configured providers (OpenRouter, Groq, X.AI, Cerebras, Sarashina):
 ```bash
 export OPENROUTER_API_KEY="your-openrouter-api-key"
 export GROQ_API_KEY="your-groq-api-key"
 export XAI_API_KEY="your-xai-api-key"
 export CEREBRAS_API_KEY="your-cerebras-api-key"
+export SARASHINA_API_KEY="your-sarashina-api-key"
 ```
 
-Then use with vendor prefixes: `model="openrouter:"`, `model="groq:llama-3.3-70b"`, `model="grok:grok-4-1"`, `model="cerebras:llama3.1-8b"`
+Then use with vendor prefixes: `model="openrouter:"`, `model="groq:llama-3.3-70b"`, `model="grok:grok-4-1"`, `model="cerebras:llama3.1-8b"`, `model="sarashina:sarashina3-mini"`
 
 ## Dependencies
 

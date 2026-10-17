@@ -55,6 +55,11 @@ As the library evolved, we realized that different LLM providers have significan
 
 **Solution**: Handled as its own `elif` branch instead of a dict entry. It defaults to `http://localhost:8080/v1` only when `OPENAI_BASE_URL` is *also* unset, so a user who already pointed that env var elsewhere (see [openai.md](openai.md)'s `effective_base_url`) isn't overridden by the vendor default. No `api_key_env` is set, so `openai.py`'s existing placeholder logic for keyless endpoints applies unchanged.
 
+### Per-Vendor `send_stream_options`
+**Problem**: Chat Completions requests always carried `stream_options={"include_usage": True}`, since OpenAI and OpenRouter return no usage without it. Sarashina rejects any parameter it doesn't document, `stream_options` included, with a 400 (`Invalid JSON or disallowed fields`), so every `sarashina:` call failed.
+
+**Solution**: An optional `send_stream_options` key in `OPENAI_COMPATIBLE_VENDORS`, set to `False` only for `sarashina`, passed down to `openai.py`. Sarashina still reports usage in the final `choices=[]` chunk, so nothing is lost. Dropping the field for every vendor would cost usage on OpenAI/OpenRouter, and retrying without it after a 400 would add a failed request per call while guessing the cause from the error text. The `include_thoughts`/`reasoning_effort` mappings stay off this vendor path, which matters here too: Sarashina would reject `chat_template_kwargs` and `reasoning_effort` the same way.
+
 ### OpenRouter Reasoning Control (Historical)
 **Problem**: An earlier version sent `reasoning.enabled=False` only when opting out, leaving `include_thoughts=True` to rely on each model's default — which broke for models that do not reason unless asked (e.g. `google/gemma`), so their thinking process never appeared despite `include_thoughts=True`.
 

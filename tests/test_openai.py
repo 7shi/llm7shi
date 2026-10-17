@@ -124,6 +124,30 @@ class TestApiKeyEnv:
         mock_openai_class.assert_called_once_with(base_url="https://example.com/v1", api_key="secret")
 
 
+class TestSendStreamOptions:
+    """stream_options is sent by default (OpenAI/OpenRouter need it for usage) and
+    omitted entirely, not sent as null, for servers that reject it (Sarashina)."""
+
+    @staticmethod
+    def _run(mock_openai_class, **kwargs):
+        mock_client = MagicMock()
+        mock_openai_class.return_value = mock_client
+        mock_client.chat.completions.create.return_value = iter([])
+        generate_content(messages=[{"role": "user", "content": "Test"}], file=None,
+                         model="m", base_url="http://localhost:8080/v1", **kwargs)
+        return mock_client.chat.completions.create.call_args.kwargs
+
+    @patch('llm7shi.openai.OpenAI')
+    def test_sent_by_default(self, mock_openai_class):
+        assert self._run(mock_openai_class)["stream_options"] == {"include_usage": True}
+
+    @patch('llm7shi.openai.OpenAI')
+    def test_omitted_when_disabled(self, mock_openai_class):
+        call_kwargs = self._run(mock_openai_class, send_stream_options=False)
+        assert "stream_options" not in call_kwargs
+        assert call_kwargs["stream"] is True
+
+
 class TestChatCompletionsReasoningControl:
     """Chat Completions path (llama.cpp, vLLM, ...): reasoning_effort/include_thoughts
     must reach client.chat.completions.create() as the top-level reasoning_effort param
