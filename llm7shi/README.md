@@ -278,6 +278,7 @@ Lists the models a provider offers, to pick a value for the `model` argument. Cu
 - Each turn ends with an `input:N (N tps) | output:N (N tps) | ...` line (usage summed over quality retries; tokens/s from the final attempt's `Response` timestamps: input over the time to the first chunk, which includes network latency, and output over the answer's own span using answer tokens only, since OpenAI and Gemini don't stream their thinking in full)
 - `/think` shows whether thinking is on (default on), `/think on|off` switches it; `/image <path>` attaches an image to the next message (`/image` lists, `/image clear` discards; kept after a failed turn); `/clear` clears the conversation history; `/help`; `/exit` or Ctrl+D to quit
 - An API error is reported and the session continues; the failed prompt is not added to history
+- `--completions` forces Chat Completions instead of the Responses API for real OpenAI, as in `parse_model_args()`
 - For `openai:`/`gpt-` models, or any model with `--save-usage` (the rule from [docs/20260924-usage-log.md](../docs/20260924-usage-log.md)), the session's usage is appended to `usage.jsonl` on exit (Ctrl+C included) and today's totals for the model are printed
 
 ## Usage Examples

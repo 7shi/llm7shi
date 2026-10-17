@@ -57,6 +57,17 @@ def test_clear_history(monkeypatch, capsys):
     assert gen.call_args_list[1].args[0] == [{"role": "user", "content": "second"}]
 
 
+@pytest.mark.parametrize("args,forced", [
+    (("test:model",), False),
+    (("--completions", "test:model"), True),
+])
+def test_completions_flag(monkeypatch, capsys, args, forced):
+    monkeypatch.setattr("llm7shi.openai.USE_COMPLETIONS", False)  # restored after the test
+    _run(monkeypatch, ["Hello"], _reply, args)
+    import llm7shi.openai
+    assert llm7shi.openai.USE_COMPLETIONS is forced
+
+
 def _records(path):
     import json
     return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []

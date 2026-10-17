@@ -168,7 +168,13 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     parser.add_argument("--save-usage", action="store_true",
                         help="Record usage to usage.jsonl regardless of the model "
                              "(OpenAI models are always recorded)")
+    parser.add_argument("--completions", action="store_true",
+                        help="Force Chat Completions instead of the Responses API for real OpenAI")
     args = parser.parse_args(argv)
+
+    if args.completions:
+        import llm7shi.openai
+        llm7shi.openai.USE_COMPLETIONS = True
 
     # same rule as docs/20260924-usage-log.md: record metered OpenAI models by default
     usage_path = None

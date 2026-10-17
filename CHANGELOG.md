@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`--completions` for `llm7shi chat`** - Forces Chat Completions instead of the Responses API for real OpenAI, like the examples' flag
+
 ### Changed
 - **Breaking: `--completion` renamed to `--completions`** - Matches the Chat Completions API name; `llm7shi.openai.USE_COMPLETION` is now `USE_COMPLETIONS` and `parse_model_args()` returns `args.completions`
 - **`llm7shi models openrouter --free`** - Also includes zero-priced text-output models (`IN$/M` and `OUT$/M` both 0) that lack the `:free` ID suffix, and warns about `:free` models with a nonzero price
