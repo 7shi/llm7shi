@@ -190,6 +190,20 @@ Key topics:
 - `Client(images=...)` keeping images in history, XML file references, and `/image` in `llm7shi chat`
 - What was left out (URLs, file stores, PIL, `detail`/`media_resolution`) and open points for real-API checks
 
+### [20261022-tool-calling.md](20261022-tool-calling.md) - Tool Calling Across Providers (Design Proposal)
+Survey of how Gemini, OpenAI (Responses API and Chat Completions) and Ollama expose tool calling, and a not-yet-implemented specification for abstracting it in llm7shi.
+
+Key topics:
+- Comparison table of definitions, calls, results and streaming shapes across providers
+- Layering: low-level `tools` argument and `Response.tool_calls`; `Client` records calls and results in history, while execution and the loop stay with the caller
+- `tool_calls` on assistant messages and a `tool` role, following the `images` key precedent
+- `provider_data` for opaque loop state (Gemini thought signatures, Responses reasoning items, Ollama thinking)
+- `extract_tool_calls()` hook parallel to `extract_usage()`
+- Harness-style base: `resp.tool_calls`, `add_tool_result()` and `client()` without a prompt, with all loop state in history (so XML can save it)
+- A final schema-only request when tools and a schema are combined
+- Automatic loop helper deferred until a `bash` tool experiment in `llm7shi chat`
+- Real-API results: Gemini's required thought signatures, optional Responses reasoning replay, streamed call shapes
+
 ## Document Naming Convention
 
 Documents follow the format: `YYYYMMDD-topic-name.md`
