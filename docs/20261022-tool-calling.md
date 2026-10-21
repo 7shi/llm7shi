@@ -118,6 +118,7 @@ print(resp.text)
   - **Callable**: `name` from `__name__`; the whole docstring becomes `description` (as `google-genai` does), with no Google-style `Args:` parsing; parameters from a model built with `pydantic.create_model()` over the signature, so `Annotated[str, Field(description=...)]` works for per-parameter descriptions.
   - **Flat dict**: the low-level form, passed through.
   - **Pydantic model**: the argument type, named after the class.
+  - **Arguments are not marshalled.** A parameter typed with a Pydantic model becomes a nested object in the schema, but `call.arguments` holds only the dicts parsed from the JSON, so `handler(**call.arguments)` passes a dict where the signature says a model. Converting them would take a layer that calls the function, which `Client` does not have. The caller converts instead: `Model.model_validate(call.arguments)` for a model tool, or `pydantic.validate_call` on a callable. Checked: `tool_definition()` reads the same name, docstring and parameters through the decorator, and a call then gets `Location(city='Tokyo', ...)`. A mismatch raises `ValidationError`, which, returned as the result, lets the model correct its arguments.
 - **A response with calls**: `Client` appends the assistant message (with `tool_calls` and `provider_data`) to `history` and returns the `Response`; `resp.tool_calls` is what the caller has to answer.
 - **`add_tool_result(call, result)`** appends a `tool` message. A `str` is sent as-is, anything else as `json.dumps(result, default=str)`, and an `Exception` instance as `Error: ...`, so a failing or declined call is just a result the model can act on.
 - **`client()` without a prompt** sends the history as it is. `prompt` became optional for this, a backward-compatible change.
@@ -131,7 +132,7 @@ print(resp.text)
 
 ## Out of Scope for the First Version
 
-- **An automatic loop helper** (pass the handlers, `Client` runs the loop to the end). With the manual base in place, the next step is an experimental `bash` tool in `llm7shi chat` as a harness experiment, to decide from that experience whether a thin helper is worth adding.
+- **An automatic loop helper** (pass the handlers, `Client` runs the loop to the end). Deferred until a harness showed whether it is worth adding. That harness is `llm7shi chat --bash`, an experimental `bash` tool that asks before each command (see `llm7shi/cli/chat.md`); it was tried on `ollama:qwen3.5:4b`. It and `examples/tools.py` share only the four-line loop, while what differs between them is the policy a helper would have to take as parameters: approval (with a reason sent back on decline), a round limit, showing the output, validating the arguments, and whether an error mid-loop ends the turn or propagates. So no helper was added. Choosing the function by name and turning errors into results is the only shared part, left until a third caller needs it.
 - `tool_choice` (auto/none/required/a named tool) and `parallel_tool_calls`.
 - Built-in provider tools (Google Search, code execution, ...), MCP, and async/parallel execution.
 
