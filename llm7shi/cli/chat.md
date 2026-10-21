@@ -25,3 +25,13 @@ timestamps (see `response.md`) rather than from timing the terminal output, so
 retry countdowns and markdown buffering stay out of them. The output speed
 counts the answer alone: OpenAI and Gemini don't stream their thinking in full,
 so timing reasoning tokens would only add noise.
+
+### `--bash` as a Harness Experiment
+**Problem**: Tool calling left the loop to the caller (see `tool.md`), so
+whether an automatic loop helper is worth adding depends on what a real harness
+needs, which no example exercises.
+
+**Solution**: An opt-in `bash` tool runs the loop in the command itself, with
+every command waiting for the user's approval in place of a round limit. A
+declined command goes back as a result, with the user's typed reason, so the
+model can change course instead of the turn failing.

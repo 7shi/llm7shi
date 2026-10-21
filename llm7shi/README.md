@@ -293,6 +293,7 @@ Lists the models a provider offers, to pick a value for the `model` argument. Cu
 - `/think` shows whether thinking is on (default on), `/think on|off` switches it; `/image <path>` attaches an image to the next message (`/image` lists, `/image clear` discards; kept after a failed turn); `/clear` clears the conversation history; `/help`; `/exit` or Ctrl+D to quit
 - An API error is reported and the session continues; the failed prompt is not added to history
 - `--completions` forces Chat Completions instead of the Responses API for real OpenAI, as in `parse_model_args()`
+- `--bash` (experimental) gives the model a `bash` tool that runs a command in the current directory; each command is shown and runs only after `y` at the `run?` prompt, while Enter declines and any other text declines with that text as the reason the model sees. Output is cut at 10,000 characters and a command times out after 60 seconds; the turn continues until the model answers without a call
 - For `openai:`/`gpt-` models, or any model with `--save-usage` (the rule from [docs/20260924-usage-log.md](../docs/20260924-usage-log.md)), the session's usage is appended to `usage.jsonl` on exit (Ctrl+C included) and today's totals for the model are printed
 
 ## Usage Examples

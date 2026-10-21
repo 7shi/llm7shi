@@ -225,3 +225,70 @@ def test_token_rates_without_reasoning_count():
 
 def test_token_rates_without_timestamps():
     assert token_rates(Response(usage=Usage(raw={"input_tokens": 3}))) == {}
+
+
+def _bash_turns(commands):
+    """A fake model that requests each command in turn, then answers "Done"."""
+    from llm7shi.response import ToolCall
+    calls = []
+
+    def fake(messages, **kwargs):
+        calls.append(messages)
+        if len(calls) <= len(commands):
+            call = ToolCall(id=f"c{len(calls)}", name="bash", arguments={"command": commands[len(calls) - 1]})
+            return Response(text="", tool_calls=[call])
+        kwargs["file"].write("Done")
+        return Response(text="Done")
+    return fake, calls
+
+
+def test_bash_runs_after_approval(monkeypatch, capsys):
+    fake, calls = _bash_turns(["echo hello", "exit 3"])
+    gen = _run(monkeypatch, ["Go", "y", "yes"], fake, ("--bash", "test:model"))
+    assert "tools: bash" in capsys.readouterr().out
+    assert [t.__name__ for t in gen.call_args.kwargs["tools"]] == ["bash"]
+    results = [m for m in calls[-1] if m["role"] == "tool"]
+    assert [r["content"] for r in results] == ["hello\n[exit code: 0]", "[exit code: 3]"]
+
+
+@pytest.mark.parametrize("answer,content", [
+    ("", "The user declined to run this command"),
+    ("n", "The user declined to run this command"),
+    ("use ls instead", "The user declined to run this command: use ls instead"),
+])
+def test_bash_declined(monkeypatch, tmp_path, capsys, answer, content):
+    marker = tmp_path / "ran"
+    fake, calls = _bash_turns([f"touch {marker}"])
+    _run(monkeypatch, ["Go", answer], fake, ("--bash", "test:model"))
+    assert not marker.exists()
+    assert calls[-1][-1]["content"] == content
+
+
+def test_bash_off_by_default(monkeypatch, capsys):
+    gen = _run(monkeypatch, ["Hello"], _reply)
+    assert gen.call_args.kwargs["tools"] is None
+    assert "tools:" not in capsys.readouterr().out
+
+
+def test_bash_output_and_timeout(monkeypatch):
+    from llm7shi.cli import chat
+    monkeypatch.setattr(chat, "BASH_OUTPUT_LIMIT", 5)
+    assert chat.bash("echo 1234567890; echo err >&2") == \
+        "12345\n... (10 more characters truncated)\n[exit code: 0]"
+    monkeypatch.setattr(chat, "BASH_TIMEOUT", 0.1)
+    assert chat.bash("sleep 5") == "Error: timed out after 0.1 seconds"
+
+
+def test_bash_error_after_results_keeps_session(monkeypatch, capsys):
+    fake, calls = _bash_turns(["true"])
+
+    def failing_reply(messages, **kwargs):
+        if len(calls) == 1:  # the call sending the result back
+            calls.append(messages)
+            raise RuntimeError("boom")
+        return fake(messages, **kwargs)
+
+    _run(monkeypatch, ["Go", "y", "next"], failing_reply, ("--bash", "test:model"))
+    assert "RuntimeError: boom" in capsys.readouterr().err
+    # the answered call stays in history, followed directly by the next message
+    assert [m["role"] for m in calls[-1]] == ["user", "assistant", "tool", "user"]

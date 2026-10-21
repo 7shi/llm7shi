@@ -5,11 +5,13 @@ Run with: uv run llm7shi chat <model>
 from __future__ import annotations
 
 import argparse
+import shutil
+import subprocess
 from pathlib import Path
 
 from ..client import Client
 from ..image import Image
-from ..response import Response
+from ..response import Response, ToolCall
 from ..usage import _display_path, append_usage, find_usage_file, print_today_totals
 from ..terminal import error
 
@@ -22,6 +24,52 @@ HELP = """\
 /clear            Clear the conversation history
 /help             Show this help
 /exit             Exit (or Ctrl+D)"""
+
+
+BASH_TIMEOUT = 60  # seconds
+BASH_OUTPUT_LIMIT = 10_000  # characters sent back to the model per command
+
+
+def bash(command: str) -> str:
+    """Run a command with bash in the current directory and return its output
+    (stdout and stderr merged) followed by the exit code. Each call is a fresh
+    shell, so `cd` and variables do not carry over; stdin is closed, so
+    interactive commands fail instead of waiting."""
+    # the docstring above is the tool description the model sees
+    try:
+        proc = subprocess.run(["bash", "-c", command], stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, errors="replace", timeout=BASH_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return f"Error: timed out after {BASH_TIMEOUT} seconds"
+    output = proc.stdout
+    if len(output) > BASH_OUTPUT_LIMIT:
+        # a runaway listing would otherwise fill the context on every later turn
+        rest = len(output) - BASH_OUTPUT_LIMIT
+        output = output[:BASH_OUTPUT_LIMIT] + f"\n... ({rest:,} more characters truncated)\n"
+    if output and not output.endswith("\n"):
+        output += "\n"
+    return f"{output}[exit code: {proc.returncode}]"
+
+
+def _run_tool(call: ToolCall) -> str | Exception:
+    """Ask before running a requested command; a declined call returns a result
+    the model can act on, carrying the user's reason when one was typed."""
+    if call.name != "bash":
+        return ValueError(f"unknown tool: {call.name}")
+    if call.raw_arguments is not None or not isinstance(call.arguments.get("command"), str):
+        return ValueError("expected arguments {\"command\": \"...\"}")
+    try:
+        answer = input("run? [y/N or a reason to decline] ").strip()
+    except EOFError:  # Ctrl+D declines rather than ending the session mid-turn
+        print()
+        answer = ""
+    if answer.lower() not in ("y", "yes"):
+        reason = "" if answer.lower() in ("", "n", "no") else f": {answer}"
+        return f"The user declined to run this command{reason}"
+    result = bash(call.arguments["command"])
+    print(result)
+    return result
 
 
 def token_rates(resp: Response) -> dict[str, float]:
@@ -118,6 +166,8 @@ def chat(client: Client, usage_path: Path | None = None) -> None:
         pass
 
     print(f"model: {client.model} (/help for commands)")
+    if client.tools:
+        print("tools: bash (each command asks before it runs)")
     if usage_path is not None:
         print(f"usage: recording to {_display_path(usage_path)}")
     try:
@@ -155,6 +205,16 @@ def _loop(client: Client) -> None:
             error(f"{type(e).__name__}: {e}")
             continue
         pending.clear()
+        try:
+            # no round limit: every command waits for the user, who can decline to stop
+            while resp.tool_calls:
+                for call in resp.tool_calls:
+                    client.add_tool_result(call, _run_tool(call))
+                resp = client()
+        except Exception as e:
+            # the results already added keep every call answered, so the next
+            # message can follow them; the model just never replied to them
+            error(f"{type(e).__name__}: {e}")
         # rates from the final attempt only: each attempt has its own timestamps
         stats = format_stats(client.usages[count:], token_rates(resp))
         if stats:
@@ -170,7 +230,12 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
                              "(OpenAI models are always recorded)")
     parser.add_argument("--completions", action="store_true",
                         help="Force Chat Completions instead of the Responses API for real OpenAI")
+    parser.add_argument("--bash", action="store_true",
+                        help="Experimental: let the model run bash commands in the current "
+                             "directory, each after asking for confirmation")
     args = parser.parse_args(argv)
+    if args.bash and shutil.which("bash") is None:
+        parser.error("--bash needs bash on PATH")
 
     if args.completions:
         import llm7shi.openai
@@ -182,7 +247,8 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
         usage_path = find_usage_file()
 
     # show_params off: the model is shown once at startup instead of on every turn
-    chat(Client(model=args.model, show_params=False), usage_path)
+    client = Client(model=args.model, show_params=False, tools=[bash] if args.bash else None)
+    chat(client, usage_path)
     return 0
 
 
