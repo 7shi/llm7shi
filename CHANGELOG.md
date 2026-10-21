@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-10-22
+
 ### Added
 - **Tool calling** - `Client(tools=[...])` takes callables, Pydantic models or dicts as tool definitions; the model's calls come back in `resp.tool_calls`, `client.add_tool_result(call, result)` answers them, and `client()` without a prompt sends the results back. Your code runs the tools. Works with Gemini, OpenAI (Responses API and Chat Completions), OpenAI-compatible providers and Ollama, keeps the state reasoning models need between rounds, and `to_xml()`/`load_xml()` resume a loop mid-way. `generate_with_schema()` takes `tools=` as well. A schema is not sent together with tools: `Client` leaves the tools out of a schema call, and `generate_with_schema()` rejects the combination
 - **`--bash` for `llm7shi chat` (experimental)** - Lets the model run bash commands in the current directory, each only after you confirm it; a declined command can carry a reason back to the model
