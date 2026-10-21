@@ -33,6 +33,7 @@ class MockChunk:
         self.candidates[0].content.parts = [MagicMock()]
         self.candidates[0].content.parts[0].text = text
         self.candidates[0].content.parts[0].thought = is_thought
+        self.candidates[0].content.parts[0].function_call = None  # a text part, as the real SDK sets it
 
 
 

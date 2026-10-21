@@ -1,4 +1,5 @@
 import base64
+import json
 import re
 from pathlib import Path
 from xml.dom.minidom import Document, Element
@@ -51,6 +52,17 @@ def xml_to_image(image_el) -> Image:
     data = base64.b64decode("".join(c.data for c in image_el.childNodes if c.nodeType == c.TEXT_NODE))
     return Image(data, image_el.getAttribute("mime"))
 
+def json_text(value) -> str:
+    """JSON for a CDATA section: kept readable (non-ASCII as-is) like the message text."""
+    return json.dumps(value, ensure_ascii=False)
+
+def cdata_text(el) -> str:
+    """Read the first CDATA section directly under `el`, undoing prepare_text's wrapping."""
+    for child in el.childNodes:
+        if child.nodeType == child.CDATA_SECTION_NODE:
+            return unescape_cdata_content(child.data.removeprefix("\n"))
+    return ""
+
 def messages_to_xml(messages, response: str = None) -> Document:
     """Convert messages (list of dicts, or a single prompt string) and an optional
     assistant response to a minidom Document object.
@@ -73,11 +85,27 @@ def messages_to_xml(messages, response: str = None) -> Document:
                 content = msg.get("content", "")
                 msg_el = doc.createElement("message")
                 msg_el.setAttribute("role", role)
+                if role == "tool":
+                    msg_el.setAttribute("tool_call_id", msg.get("tool_call_id", ""))
+                    msg_el.setAttribute("name", msg.get("name", ""))
                 for source in msg.get("images") or []:
                     msg_el.appendChild(image_to_xml(doc, source))
-                # CDATA avoids escaping <, & etc., keeping raw conversation text readable in the XML
-                cdata = doc.createCDATASection(prepare_text(content))
-                msg_el.appendChild(cdata)
+                # CDATA avoids escaping <, & etc., keeping raw conversation text readable in the XML;
+                # omitted for a call turn without text, which reads back as ""
+                if content or not msg.get("tool_calls"):
+                    cdata = doc.createCDATASection(prepare_text(content))
+                    msg_el.appendChild(cdata)
+                # after the content, which xml_to_messages reads as the first direct CDATA child
+                for call in msg.get("tool_calls") or []:
+                    call_el = doc.createElement("tool_call")
+                    call_el.setAttribute("id", call["id"])
+                    call_el.setAttribute("name", call["name"])
+                    call_el.appendChild(doc.createCDATASection(prepare_text(json_text(call["arguments"]))))
+                    msg_el.appendChild(call_el)
+                if msg.get("provider_data"):
+                    data_el = doc.createElement("provider_data")
+                    data_el.appendChild(doc.createCDATASection(prepare_text(json_text(msg["provider_data"]))))
+                    msg_el.appendChild(data_el)
                 messages_el.appendChild(msg_el)
     elif isinstance(messages, str):
         msg_el = doc.createElement("message")
@@ -114,16 +142,22 @@ def xml_to_messages(doc: Document) -> list:
     history = []
     for message in doc.getElementsByTagName("message"):
         role = message.getAttribute("role")
-        content = ""
-        for child in message.childNodes:
-            if child.nodeType == child.CDATA_SECTION_NODE:
-                content = child.data
-                content = content.removeprefix("\n")
-                content = unescape_cdata_content(content)
-                break
+        msg = {"role": role}
+        if role == "tool":
+            msg["tool_call_id"] = message.getAttribute("tool_call_id")
+            msg["name"] = message.getAttribute("name")
+        msg["content"] = cdata_text(message)
         images = [xml_to_image(el) for el in message.getElementsByTagName("image")]
         if images:
-            history.append({"role": role, "content": content, "images": images})
-        else:
-            history.append({"role": role, "content": content})
+            msg["images"] = images
+        tool_calls = [
+            {"id": el.getAttribute("id"), "name": el.getAttribute("name"),
+             "arguments": json.loads(cdata_text(el) or "{}")}
+            for el in message.getElementsByTagName("tool_call")
+        ]
+        if tool_calls:
+            msg["tool_calls"] = tool_calls
+        for el in message.getElementsByTagName("provider_data"):
+            msg["provider_data"] = json.loads(cdata_text(el))
+        history.append(msg)
     return history

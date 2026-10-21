@@ -30,3 +30,8 @@ The `show_usage` flag (off by default, so existing output is unchanged) prints e
 **Problem**: In conversational systems, maintaining the message history list and coordinating the safety wrappers (like runaway-guarding repetition checks) requires boilerplate code that is often duplicated across different callers.
 
 **Solution**: Grouped chat history management, system prompt assembly, and the quality retry loop into the `Client` class, using python's `__call__` syntax for the primary generation entry point. Calling code simply invokes the client object (e.g. `client(prompt)`), which transparently ensures robust execution and history preservation.
+
+### Tool Calls Without History
+**Problem**: With `keep_history=False` there is no history to carry a tool loop; raising when a response returns calls would waste that generation, and rejecting `tools` at construction would also forbid single requests whose calls serve as a structured decision.
+
+**Solution**: The calls are returned as usual, and only continuing (`add_tool_result()`, or a call without a prompt) raises, at the point where the loop actually cannot proceed.

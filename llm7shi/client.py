@@ -4,7 +4,8 @@ from typing import List, Dict, Optional, Any, Union, Type
 from xml.dom.minidom import parseString
 from pydantic import BaseModel
 
-from .response import Response
+from .response import Response, ToolCall
+from .tool import ToolSource, check_tool_results, tool_result_content
 from .usage import Usage
 from .compat import generate_with_schema
 from .image import ImageSource, load_images
@@ -30,6 +31,7 @@ class Client:
         keep_history: bool = True,
         add_json_descriptions: bool = False,
         show_usage: bool = False,
+        tools: Optional[List[ToolSource]] = None,
     ):
         self.model = model
         self.include_thoughts = include_thoughts
@@ -51,7 +53,9 @@ class Client:
         # off by default: existing output stays unchanged; printed per attempt (not
         # per returned Response) so the printed lines add up to sum(self.usages)
         self.show_usage = show_usage
-        self.history: List[Dict[str, str]] = []
+        # definitions only: Client never runs a tool, the caller does (see add_tool_result)
+        self.tools = tools
+        self.history: List[Dict[str, Any]] = []
         # every attempt's usage, including quality retries the caller never sees
         # as a Response, so sum(client.usages) is what the run actually consumed
         self.usages: List[Usage] = []
@@ -71,6 +75,7 @@ class Client:
             keep_history=self.keep_history,
             add_json_descriptions=self.add_json_descriptions,
             show_usage=self.show_usage,
+            tools=self.tools,
         )
         new_client.history = self.history.copy()
         # usages not copied: each client counts only its own calls, so summing
@@ -98,6 +103,9 @@ class Client:
 
         Override in a subclass to customize quality checks.
 
+        A response with tool calls is accepted unless their arguments could not
+        be parsed.
+
         Args:
             resp: The response to evaluate
             schema: The schema passed to __call__. When given, resp.text is validated
@@ -109,6 +117,12 @@ class Client:
             A reason string if the response should be retried, or None if it is acceptable.
         """
         # overridable so callers can swap in custom quality gates without duplicating the retry loop
+        if resp.tool_calls:
+            # calls are the answer of this round: the text checks below don't apply
+            invalid = [call.name for call in resp.tool_calls if call.raw_arguments is not None]
+            if invalid:
+                return f"invalid tool arguments ({', '.join(invalid)})"
+            return None
         if schema is not None:
             # schema validity supersedes the text heuristics below (e.g. structured JSON can look "repetitive")
             try:
@@ -131,7 +145,7 @@ class Client:
     def __call__(
         self,
         # only turn-specific args here; session-wide config lives on self from __init__
-        prompt: Union[str, List[str]],
+        prompt: Union[str, List[str], None] = None,
         schema: Union[Dict[str, Any], Type[BaseModel], None] = None,
         images: Optional[List[ImageSource]] = None,
     ) -> Response:
@@ -139,6 +153,12 @@ class Client:
 
         With `keep_history=False`, the existing history is still sent but the
         turn is not appended, so every call starts from the same state.
+
+        With `tools`, a response may carry `tool_calls` instead of an answer;
+        they are appended to the history unexecuted. Answer each with
+        add_tool_result(), then call again without a prompt to send the results
+        back. A history with unanswered calls raises ValueError before anything
+        is sent.
 
         Args:
             prompt: A single user prompt string (`client("question")`), or a list
@@ -148,6 +168,7 @@ class Client:
                 string -- matters for providers/models that treat message
                 boundaries as structure (e.g. so a later message reads as "the
                 question about the text above" rather than part of the text).
+                None sends the history as it is, e.g. after add_tool_result().
             schema: JSON schema for structured output, Pydantic model, or None for plain text
             images: Images (file paths, `Path`s or bytes) attached to the last
                 prompt message. They are read once here and kept in the history,
@@ -158,10 +179,23 @@ class Client:
         field descriptions as a final user message, so providers that ignore
         `description` in the schema itself still see them.
 
+        A call with a schema is sent without the tools, so a structured answer
+        after a tool loop takes one more call, e.g. `client("Answer in the given
+        format.", schema=...)`.
+
         Returns:
             The final checkable Response object
         """
-        prompts = [prompt] if isinstance(prompt, str) else prompt
+        if prompt is None:
+            if not self.keep_history:
+                raise ValueError("Calling without a prompt needs keep_history=True")
+            if not self.history:
+                raise ValueError("Calling without a prompt needs a history to send")
+            if images:
+                raise ValueError("images need a prompt to attach to")
+            prompts = []
+        else:
+            prompts = [prompt] if isinstance(prompt, str) else prompt
         prompt_messages = [{'role': 'user', 'content': p} for p in prompts]
         if images:
             # attached before the description prompt is appended, so they stay with
@@ -172,6 +206,12 @@ class Client:
             if description_prompt:  # empty when the schema carries no descriptions at all
                 prompt_messages.append({'role': 'user', 'content': description_prompt})
         messages = self.history.copy() + prompt_messages
+        check_tool_results(messages)
+
+        # never sent together (generate_with_schema rejects it); tools are
+        # session-wide, so a schema call drops them rather than raising, which
+        # would force reassigning client.tools around every schema call
+        tools = self.tools if schema is None else None
 
         # Quality retry loop
         for attempt in range(1, self.retries + 1):
@@ -185,7 +225,8 @@ class Client:
                 show_params=self.show_params,
                 max_length=self.max_length,
                 check_repetition=self.check_repetition,
-                file=self.file
+                file=self.file,
+                tools=tools,
             )
             if resp.usage:
                 self.usages.append(resp.usage)
@@ -205,9 +246,31 @@ class Client:
         # Add to history
         if self.keep_history:
             self.history += prompt_messages
-            self.history.append({'role': 'assistant', 'content': resp.text.strip()})
+            message = {'role': 'assistant', 'content': resp.text.strip()}
+            if resp.tool_calls:
+                message['tool_calls'] = [call.to_dict() for call in resp.tool_calls]
+                if resp.provider_data:
+                    message['provider_data'] = resp.provider_data
+            self.history.append(message)
 
         return resp
+
+    def add_tool_result(self, call: ToolCall, result: Any) -> None:
+        """Append the result of a requested tool call to the history.
+
+        Args:
+            call: A call from resp.tool_calls
+            result: The tool's return value: a str is sent as-is, an Exception as
+                "Error: ...", anything else as JSON
+        """
+        if not self.keep_history:
+            raise ValueError("Tool results need keep_history=True")
+        self.history.append({
+            'role': 'tool',
+            'tool_call_id': call.id,
+            'name': call.name,
+            'content': tool_result_content(result),
+        })
 
     def to_xml(self) -> str:
         """Serialize current history to a flat XML string."""

@@ -26,6 +26,7 @@ llm7shi is intentionally a **thin wrapper** around LLM APIs - it doesn't attempt
 - **Streaming Output**: Both text and schema-based generation support real-time streaming
 - **Thinking Process Visualization**: Leverage thinking capabilities in Gemini 2.5, Ollama models, OpenAI reasoning models (o1/o3/o4/gpt-5 family, via the Responses API), and reasoning-capable custom endpoints
 - **Image Input**: Attach images to prompts with the same code for every provider
+- **Tool Calling**: Pass tool definitions, get the model's calls back, and send the results with the history; your code runs the tools, so the loop stays yours
 - **Schema-based Generation**: JSON schema and Pydantic model support for structured outputs
 - **Terminal Formatting**: Convert Markdown formatting to colored terminal output
 - **Progress Display** (optional `statusline` extra): Rich-based progress bars that coexist with streamed model output
@@ -135,6 +136,27 @@ client("What color is it?")  # the image stays in the history
 ```
 
 For how each provider takes images and how llm7shi unifies them, see [docs/20261012-image-input.md](docs/20261012-image-input.md).
+
+### Tool Calling
+
+```python
+from llm7shi import Client
+
+def get_weather(city: str) -> dict:
+    """Get the current weather for a city."""
+    return {"city": city, "temp_c": 18}
+
+handlers = {"get_weather": get_weather}
+client = Client(model="google:", tools=[get_weather])
+
+resp = client("What's the weather in Tokyo?")
+while resp.tool_calls:
+    for call in resp.tool_calls:
+        client.add_tool_result(call, handlers[call.name](**call.arguments))
+    resp = client()  # no prompt: sends the results back
+```
+
+`Client` never runs a tool itself. For how each provider handles tool calls and why the loop is the caller's, see [docs/20261022-tool-calling.md](docs/20261022-tool-calling.md).
 
 See [llm7shi/README.md](llm7shi/README.md) for comprehensive multi-provider examples including OpenRouter, X.AI, Cerebras, custom endpoints, and message formats.
 

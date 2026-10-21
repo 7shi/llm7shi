@@ -140,6 +140,15 @@ Features:
 uv run examples/image.py [IMAGE] [-m MODEL]
 ```
 
+### [tools.py](tools.py) - Tool Calling
+Runs a plain harness loop with a `get_weather` tool: the model's calls come back in `resp.tool_calls`, the script runs them and answers with `client.add_tool_result()`, and `client()` without a prompt sends the results back. Ends with the XML history, which includes the calls and results. See [docs/20261022-tool-calling.md](../docs/20261022-tool-calling.md) for the provider APIs behind it.
+
+Works with every provider (needs a model with tool support).
+
+```bash
+uv run examples/tools.py [-m MODEL] [--completions]
+```
+
 ### [openrouter.py](openrouter.py) - OpenRouter Reasoning Control
 Demonstrates how `include_thoughts` controls the reasoning behavior of thinking-capable models via OpenRouter, using a free tier model.
 

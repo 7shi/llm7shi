@@ -1,5 +1,5 @@
 # Standard library imports
-import os, sys, json, time, re
+import base64, os, sys, json, time, re
 from pathlib import Path
 from typing import List, Optional, Any
 
@@ -9,7 +9,8 @@ from google.genai import types
 
 # Local imports for terminal formatting and response object
 from .utils import do_show_params
-from .response import Response
+from .response import Response, ToolCall
+from .tool import new_tool_call_id
 from .monitor import StreamProcessor
 from .stream import StreamGenerator
 
@@ -133,6 +134,22 @@ def config_from_schema(schema):
         response_mime_type="application/json",
         response_schema=schema,
     ))
+def tools_to_gemini(definitions):
+    """Convert flat tool definitions to a Gemini Tool.
+
+    parameters_json_schema takes the JSON Schema as-is; build_schema_from_json
+    supports only a subset of types.
+    """
+    return types.Tool(function_declarations=[
+        types.FunctionDeclaration(
+            name=d["name"],
+            description=d["description"] or None,
+            parameters_json_schema=d["parameters"],
+        )
+        for d in definitions
+    ])
+
+
 class GeminiStreamGenerator(StreamGenerator):
     """Gemini-specific stream generator."""
 
@@ -171,6 +188,34 @@ class GeminiStreamGenerator(StreamGenerator):
             if getattr(chunk, "usage_metadata", None):
                 return chunk.usage_metadata.model_dump()
         return None
+
+    @staticmethod
+    def _function_call_parts(chunks):
+        for chunk in chunks:
+            if chunk.candidates and chunk.candidates[0].content and chunk.candidates[0].content.parts:
+                for part in chunk.candidates[0].content.parts:
+                    if part.function_call:
+                        yield part
+
+    def extract_tool_calls(self, chunks) -> List[ToolCall]:
+        # calls arrive whole, one part each; the id is missing on some models
+        return [
+            ToolCall(id=part.function_call.id or new_tool_call_id(),
+                     name=part.function_call.name,
+                     arguments=dict(part.function_call.args or {}))
+            for part in self._function_call_parts(chunks)
+        ]
+
+    def extract_provider_data(self, chunks, tool_calls) -> Optional[dict]:
+        # only the first call of a parallel batch carries a signature; keyed by
+        # call id (parts and tool_calls are in the same order) and Base64-encoded
+        # so the history stays JSON/XML-friendly
+        signatures = {
+            call.id: base64.b64encode(part.thought_signature).decode("ascii")
+            for part, call in zip(self._function_call_parts(chunks), tool_calls)
+            if part.thought_signature
+        }
+        return {"api": "gemini", "signatures": signatures} if signatures else None
 
     def handle_error(self, e: Exception) -> Optional[dict]:
         # 429/500/502/503 are transient; other errors fail immediately (not retried)

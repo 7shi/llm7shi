@@ -189,7 +189,8 @@ def test_client_call_parameter_propagation(mock_generate):
         show_params=True,
         max_length=10000,
         check_repetition=False,
-        file=ANY
+        file=ANY,
+        tools=None,
     )
 
 @patch("llm7shi.client.generate_with_schema")

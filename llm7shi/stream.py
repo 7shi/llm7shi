@@ -2,7 +2,7 @@ import sys
 import time
 from typing import Optional, List, Any
 
-from .response import Response
+from .response import Response, ToolCall
 from .usage import Usage
 
 DEFAULT_MAX_ATTEMPTS = 5
@@ -51,6 +51,28 @@ class StreamGenerator:
         """Return the provider's raw token-usage info as a dict, or None. Can be overridden by subclasses."""
         return None
 
+    def extract_tool_calls(self, chunks: List[Any]) -> List[ToolCall]:
+        """Return the tool calls requested in the stream. Can be overridden by subclasses."""
+        return []
+
+    def extract_provider_data(self, chunks: List[Any], tool_calls: List[ToolCall]) -> Optional[dict]:
+        """Return the provider-opaque state to send back with the tool calls, or None.
+
+        Called only when there are tool calls. Can be overridden by subclasses.
+        """
+        return None
+
+    def show_tool_calls(self, tool_calls: List[ToolCall], processor: Any) -> None:
+        """Print one line per call; arguments bypass the processor, so they are
+        not subject to repetition detection or max_length."""
+        from .tool import format_tool_call
+        if not self.file or not tool_calls:
+            return
+        if processor.thoughts or processor.text:
+            print(file=self.file)
+        for call in tool_calls:
+            print(f"🔧 {format_tool_call(call.name, call.raw_arguments or call.arguments)}", file=self.file)
+
     def generate(self) -> Response:
         """Run the streaming generation with retry loop and monitoring."""
         import sys
@@ -78,10 +100,16 @@ class StreamGenerator:
                             elif hasattr(stream, "_client") and hasattr(stream._client, "close"):
                                 stream._client.close()
                             break
+                    # inside the block, so the processor knows before it finalizes
+                    tool_calls = self.extract_tool_calls(chunks)
+                    if tool_calls:
+                        processor.newline_if_empty = False
                 self.finalize_stream(processor)
                 end_time = time.monotonic()  # after finalize_stream, which may still flush buffered text
 
                 raw_usage = self.extract_usage(chunks)
+                provider_data = self.extract_provider_data(chunks, tool_calls) if tool_calls else None
+                self.show_tool_calls(tool_calls, processor)
 
                 return Response(
                     model=self.model,
@@ -98,6 +126,8 @@ class StreamGenerator:
                     thoughts_start_time=processor.thoughts_start_time,
                     text_start_time=processor.text_start_time,
                     end_time=end_time,
+                    tool_calls=tool_calls,
+                    provider_data=provider_data,
                 )
 
             except Exception as e:

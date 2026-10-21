@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from .utils import contents_to_openai_messages, add_additional_properties_false, do_show_params, inline_defs
 from .response import Response
+from .tool import ToolSource, tool_definitions
 from .terminal import MarkdownStreamConverter
 from .monitor import StreamMonitor
 
@@ -63,6 +64,7 @@ def generate_with_schema(
     show_params: bool = True,
     max_length: Optional[int] = None,
     check_repetition: bool = True,
+    tools: Optional[List[ToolSource]] = None,
 ) -> Response:
     """Generate content using OpenAI, Gemini, or Ollama API.
 
@@ -79,10 +81,21 @@ def generate_with_schema(
         show_params: Whether to display parameters before generation
         max_length: Maximum length of generated text (default: None, no limit)
         check_repetition: Whether to check for repetitive patterns (default: True)
+        tools: Tool definitions (flat dicts, Pydantic models or callables; see
+            llm7shi.tool.tool_definition). The requested calls come back as
+            Response.tool_calls and are never executed here. Not combinable
+            with schema
 
     Returns:
         Response: Response object containing generated text and metadata
     """
+    definitions = tool_definitions(tools)
+    if definitions and schema is not None:
+        # on Gemini a schema sent with tools declared kept the model calling them
+        # without ever answering; rejected everywhere so behavior doesn't vary by
+        # provider, leaving the structured answer to a separate request
+        raise ValueError("tools and schema cannot be combined; request the structured answer separately")
+
     # Parse vendor prefix from model name (e.g. "openai:gpt-4.1-mini"); unprefixed
     # names fall back to legacy behavior (gemini* -> Gemini, else -> OpenAI) for
     # backward compatibility with model strings predating vendor prefixes
@@ -124,7 +137,7 @@ def generate_with_schema(
         if vendor_prefix == "openrouter":
             extra_body = {"reasoning": {"enabled": include_thoughts}}
 
-        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, extra_body=extra_body, send_stream_options=vendor_config.get("send_stream_options", True))
+        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, extra_body=extra_body, send_stream_options=vendor_config.get("send_stream_options", True), tools=definitions)
 
     elif vendor_prefix == "llama.cpp":
         # llama-server needs no API key and ignores the model name (it serves one model
@@ -138,14 +151,14 @@ def generate_with_schema(
         if "@" not in actual_model and "OPENAI_BASE_URL" not in os.environ:
             actual_model = f"{actual_model}@http://localhost:8080/v1"
 
-        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, include_thoughts=include_thoughts, reasoning_effort=reasoning_effort)
+        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, include_thoughts=include_thoughts, reasoning_effort=reasoning_effort, tools=definitions)
 
     elif vendor_prefix == "google":
-        return _generate_with_gemini(actual_model, contents, schema, temperature, system_prompt, include_thoughts, thinking_budget, file, show_params, max_length, check_repetition)
+        return _generate_with_gemini(actual_model, contents, schema, temperature, system_prompt, include_thoughts, thinking_budget, file, show_params, max_length, check_repetition, tools=definitions)
     elif vendor_prefix == "openai":
-        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, include_thoughts=include_thoughts, reasoning_effort=reasoning_effort)
+        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, include_thoughts=include_thoughts, reasoning_effort=reasoning_effort, tools=definitions)
     elif vendor_prefix == "ollama":
-        return _generate_with_ollama(actual_model, contents, schema, temperature, system_prompt, include_thoughts, file, show_params, max_length, check_repetition)
+        return _generate_with_ollama(actual_model, contents, schema, temperature, system_prompt, include_thoughts, file, show_params, max_length, check_repetition, tools=definitions)
     else:
         raise ValueError(f"Unsupported vendor prefix: {vendor_prefix}")
 
@@ -162,9 +175,11 @@ def _generate_with_gemini(
     show_params: bool = True,
     max_length=None,
     check_repetition: bool = True,
+    tools=None,
 ) -> Response:
     """Generate with Gemini API."""
     from . import config_from_schema, generate_content_retry, config_text, DEFAULT_MODEL
+    from .gemini import tools_to_gemini
     from .utils import is_openai_messages, openai_messages_to_contents
 
     # Convert to Gemini format if needed
@@ -194,6 +209,8 @@ def _generate_with_gemini(
 
     if temperature is not None:
         generate_content_config.temperature = temperature
+    if tools:
+        generate_content_config.tools = [tools_to_gemini(tools)]
     if final_system_prompt:
         generate_content_config.system_instruction = [final_system_prompt]
 
@@ -232,6 +249,7 @@ def _generate_with_openai(
     include_thoughts: bool = True,
     reasoning_effort: Optional[str] = None,
     send_stream_options: bool = True,
+    tools=None,
 ) -> Response:
     """Generate with OpenAI API with streaming."""
     from .openai import DEFAULT_MODEL, generate_content
@@ -274,6 +292,9 @@ def _generate_with_openai(
     if temperature is not None:
         kwargs["temperature"] = temperature
 
+    if tools:
+        kwargs["tools"] = tools  # flat; openai.generate_content wraps them per API
+
     # Add OpenRouter-specific reasoning control if provided
     if extra_body is not None:
         kwargs["extra_body"] = extra_body
@@ -311,6 +332,7 @@ def _generate_with_ollama(
     show_params: bool = True,
     max_length=None,
     check_repetition: bool = True,
+    tools=None,
 ) -> Response:
     """Generate with Ollama API with streaming."""
     from .ollama import DEFAULT_MODEL, generate_content
@@ -328,6 +350,9 @@ def _generate_with_ollama(
     # Add temperature only if provided
     if temperature is not None:
         kwargs["options"] = {"temperature": temperature}
+
+    if tools:
+        kwargs["tools"] = tools  # flat; ollama.generate_content wraps them
 
     # Convert contents to OpenAI format messages (Ollama uses similar format)
     ollama_messages = contents_to_openai_messages(contents, system_prompt)

@@ -345,6 +345,9 @@ class StreamProcessor:
         self._held = ""  # Trailing newlines held back from display only
         self._leading = True  # Drop leading newlines at the start of a section
         self._last_char = ""  # Last character written to the display
+        # cleared for a response of tool calls only, whose 🔧 lines follow right
+        # after the parameter display's blank line instead of a second one
+        self.newline_if_empty = True
         self._answer_monitor = StreamMonitor(
             self.converter, max_length=max_length, check_repetition=check_repetition
         )
@@ -419,7 +422,7 @@ class StreamProcessor:
             self._write(remaining)
         # Match the providers' "ensure trailing newline" behavior (and emit one for
         # empty output, where _last_char is still "").
-        if self.file and self._last_char != "\n":
+        if self.file and self._last_char != "\n" and (self._last_char or self.newline_if_empty):
             print(flush=True, file=self.file)
             self._last_char = "\n"
 

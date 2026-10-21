@@ -1,4 +1,5 @@
 import argparse
+import base64
 import fcntl
 import json
 import sys
@@ -69,11 +70,18 @@ def do_show_params(contents, *, model=None, file=sys.stdout, **kwargs):
             print(file=file)
             role = msg.get("role", "unknown")
             content = msg.get("content", "")
-            print(f"> [{role}]", file=file)
+            if role == "tool":
+                print(f"> [tool: {msg.get('name')}]", file=file)
+            else:
+                print(f"> [{role}]", file=file)
             for image in load_images(msg.get("images")):
                 print(f"> [image: {image.describe()}]", file=file)
             for line in content.splitlines():
                 print(">", line, file=file)
+            if msg.get("tool_calls"):
+                from .tool import format_tool_call  # tool.py imports this module
+                for call in msg["tool_calls"]:
+                    print(f"> 🔧 {format_tool_call(call['name'], call['arguments'])}", file=file)
     else:
         # Legacy List[str] format - quote each line of contents
         for content in contents:
@@ -295,8 +303,9 @@ def is_openai_messages(contents: Union[List[str], List[Dict[str, str]]]) -> bool
             if not isinstance(item["role"], str) or not isinstance(item["content"], str):
                 raise ValueError(f"Invalid message format at index {i}: 'role' and 'content' must be strings")
             # Validate role values
-            if item["role"] not in ["system", "user", "assistant"]:
-                raise ValueError(f"Invalid role at index {i}: '{item['role']}' (must be 'system', 'user', or 'assistant')")
+            if item["role"] not in ["system", "user", "assistant", "tool"]:
+                raise ValueError(f"Invalid role at index {i}: '{item['role']}' (must be 'system', 'user', 'assistant', or 'tool')")
+            _validate_tool_keys(item, i)
             # Fail here rather than let a converter drop the key silently
             if "images" in item:
                 if item["role"] != "user":
@@ -306,6 +315,45 @@ def is_openai_messages(contents: Union[List[str], List[Dict[str, str]]]) -> bool
         return True
     else:
         raise ValueError("Invalid contents format: must be List[str] or List[Dict[str, str]]")
+
+
+def _validate_tool_keys(item: Dict[str, Any], i: int) -> None:
+    """Check the tool-calling keys of one message, as is_openai_messages() does for images."""
+    role = item["role"]
+    for key in ("tool_calls", "provider_data"):
+        if key in item and role != "assistant":
+            raise ValueError(f"Invalid message format at index {i}: '{key}' is only allowed on 'assistant' messages")
+    if "tool_calls" in item:
+        if not isinstance(item["tool_calls"], (list, tuple)):
+            raise ValueError(f"Invalid message format at index {i}: 'tool_calls' must be a list")
+        for call in item["tool_calls"]:
+            if not (isinstance(call, dict) and isinstance(call.get("id"), str)
+                    and isinstance(call.get("name"), str) and isinstance(call.get("arguments"), dict)):
+                raise ValueError(f"Invalid tool call at index {i}: needs 'id' and 'name' strings and an 'arguments' dict")
+    if "provider_data" in item and item["provider_data"] is not None and not isinstance(item["provider_data"], dict):
+        raise ValueError(f"Invalid message format at index {i}: 'provider_data' must be a dict")
+    if role == "tool":
+        if not isinstance(item.get("tool_call_id"), str) or not isinstance(item.get("name"), str):
+            raise ValueError(f"Invalid message format at index {i}: 'tool' messages need 'tool_call_id' and 'name' strings")
+    else:
+        for key in ("tool_call_id", "name"):
+            if key in item:
+                raise ValueError(f"Invalid message format at index {i}: '{key}' is only allowed on 'tool' messages")
+
+
+def provider_data_for(msg: Dict[str, Any], api: str) -> Dict[str, Any]:
+    """Return the message's provider_data if it came from `api`, else {}.
+
+    State from another API is dropped silently, so one history stays usable
+    across providers.
+    """
+    data = msg.get("provider_data") or {}
+    return data if data.get("api") == api else {}
+
+
+# Gemini's documented value for calls without a real signature; the SDK
+# urlsafe-Base64-encodes bytes, so it is decoded here to reach the API as-is
+GEMINI_DUMMY_SIGNATURE = base64.urlsafe_b64decode("skip_thought_signature_validator")
 
 
 def openai_messages_to_contents(messages: List[Dict[str, str]]) -> tuple[List, Union[str, None]]:
@@ -322,7 +370,9 @@ def openai_messages_to_contents(messages: List[Dict[str, str]]) -> tuple[List, U
 
     Note:
         - 'user' role maps to role='user', with any 'images' as inline image parts
-        - 'assistant' role maps to role='model' (Gemini terminology)
+        - 'assistant' role maps to role='model' (Gemini terminology), with any
+          'tool_calls' as function_call parts
+        - 'tool' role maps to function_response parts in a role='user' content
         - 'system' role is extracted and returned separately
     """
     from google.genai import types
@@ -350,16 +400,45 @@ def openai_messages_to_contents(messages: List[Dict[str, str]]) -> tuple[List, U
             contents.append(types.Content(role="user", parts=parts))
         elif role == "assistant":
             # Map to Gemini model role
-            contents.append(
-                types.Content(
-                    role="model",
-                    parts=[types.Part(text=content)]
-                )
-            )
+            parts = [types.Part(text=content)] if content or not msg.get("tool_calls") else []
+            parts += _gemini_function_call_parts(msg)
+            contents.append(types.Content(role="model", parts=parts))
+        elif role == "tool":
+            # Gemini's own AFC loop sends results as user content; consecutive
+            # results (a parallel batch) share one content, as the calls do
+            part = types.Part(function_response=types.FunctionResponse(
+                id=msg["tool_call_id"], name=msg["name"], response={"result": content}))
+            last = contents[-1] if contents else None
+            if last is not None and last.role == "user" and last.parts and all(p.function_response for p in last.parts):
+                last.parts.append(part)
+            else:
+                contents.append(types.Content(role="user", parts=[part]))
         else:
             raise ValueError(f"Unsupported role: {role}")
 
     return contents, system_prompt
+
+
+def _gemini_function_call_parts(msg: Dict[str, Any]) -> List:
+    """Build the function_call parts of a model turn, with thought signatures.
+
+    Gemini rejects a call turn without a signature, so calls with none (from
+    another provider, or with provider_data lost) get the documented
+    placeholder on the first part, where the model puts its real one.
+    """
+    from google.genai import types
+
+    signatures = provider_data_for(msg, "gemini").get("signatures") or {}
+    parts = []
+    for call in msg.get("tool_calls") or []:
+        signature = signatures.get(call["id"])
+        parts.append(types.Part(
+            function_call=types.FunctionCall(id=call["id"], name=call["name"], args=call["arguments"]),
+            thought_signature=base64.b64decode(signature) if signature else None,
+        ))
+    if parts and not any(p.thought_signature for p in parts):
+        parts[0].thought_signature = GEMINI_DUMMY_SIGNATURE
+    return parts
 
 
 def parse_model_args(description: Union[str, None] = None, default_model="ollama:", parser=None):

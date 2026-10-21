@@ -34,7 +34,9 @@ from .gemini import (
     delete_file,
 )
 
-from .response import Response
+from .response import Response, ToolCall
+
+from .tool import tool_definition
 
 from .stream import (
     DEFAULT_MAX_ATTEMPTS,
@@ -83,6 +85,9 @@ __all__ = [
     "delete_file",
     # response.py
     "Response",
+    "ToolCall",
+    # tool.py
+    "tool_definition",
     # terminal.py
     "bold",
     "convert_markdown",

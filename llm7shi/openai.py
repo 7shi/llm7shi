@@ -1,3 +1,4 @@
+import json
 import re
 import sys
 import os
@@ -5,9 +6,14 @@ from typing import List, Dict, Any, Optional
 from openai import OpenAI
 
 from .image import load_images
-from .response import Response
+from .response import Response, ToolCall
+from .tool import new_tool_call_id, parse_tool_arguments
+from .utils import provider_data_for
 from .monitor import StreamProcessor, GptOssTemplateFilter
 from .stream import StreamGenerator
+
+# provider_data tag (see tool.md)
+RESPONSES_API = "openai-responses"
 
 # optional model param, matching gemini.py's default-model pattern
 DEFAULT_MODEL = "gpt-5.6-luna"
@@ -62,18 +68,45 @@ def _messages_to_responses_input(messages: List[Dict[str, Any]]):
             parts.append({"type": "input_text", "text": content})
             input_items.append({"role": "user", "content": parts})
         elif role == "assistant":
-            input_items.append({"role": "assistant", "content": [{"type": "output_text", "text": content}]})
+            # reasoning items go first, as the model produced them; under store=False
+            # they are only usable with their encrypted content (see generate_content)
+            input_items += provider_data_for(msg, RESPONSES_API).get("reasoning") or []
+            if content or not msg.get("tool_calls"):
+                input_items.append({"role": "assistant", "content": [{"type": "output_text", "text": content}]})
+            for call in msg.get("tool_calls") or []:
+                # no item id: with store=False there is no stored item for it to refer to
+                input_items.append({"type": "function_call", "call_id": call["id"], "name": call["name"],
+                                    "arguments": json.dumps(call["arguments"], ensure_ascii=False)})
+        elif role == "tool":
+            input_items.append({"type": "function_call_output", "call_id": msg["tool_call_id"], "output": content})
     return instructions, input_items
 
 
 def _messages_to_chat_messages(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Expand each message's `images` key into Chat Completions content parts.
+    """Expand each message's `images` key into Chat Completions content parts,
+    and tool calls/results into their native fields.
 
     Only messages that carry images are rewritten, so text-only requests stay
     exactly as before for servers whose templates don't handle list content.
     """
     result = []
     for msg in messages:
+        if msg["role"] == "tool":
+            result.append({"role": "tool", "tool_call_id": msg["tool_call_id"], "content": msg["content"]})
+            continue
+        if msg["role"] == "assistant" and ("tool_calls" in msg or "provider_data" in msg):
+            # provider_data is dropped: Chat Completions has no opaque state to replay
+            chat_msg = {"role": "assistant", "content": msg["content"]}
+            if msg.get("tool_calls"):
+                chat_msg["content"] = msg["content"] or None  # null content is the documented form with calls
+                chat_msg["tool_calls"] = [
+                    {"id": call["id"], "type": "function",
+                     "function": {"name": call["name"],
+                                  "arguments": json.dumps(call["arguments"], ensure_ascii=False)}}
+                    for call in msg["tool_calls"]
+                ]
+            result.append(chat_msg)
+            continue
         images = load_images(msg.get("images"))
         if not images:
             # drop an empty `images` key, which the API would reject as unknown
@@ -191,6 +224,32 @@ class OpenAIStreamGenerator(StreamGenerator):
                 return chunk.usage.model_dump()
         return None
 
+    def extract_tool_calls(self, chunks) -> List[ToolCall]:
+        # calls arrive as fragments per index: the first carries id and name, the
+        # arguments string follows in pieces (token by token on llama.cpp)
+        calls: Dict[int, Dict[str, str]] = {}
+        for chunk in chunks:
+            if not chunk.choices:
+                continue
+            for fragment in getattr(chunk.choices[0].delta, "tool_calls", None) or []:
+                index = fragment.index if fragment.index is not None else len(calls)
+                call = calls.setdefault(index, {"id": "", "name": "", "arguments": ""})
+                if fragment.id:
+                    call["id"] = fragment.id
+                function = fragment.function
+                if function is not None:
+                    if function.name and not call["name"]:  # whole in the first fragment
+                        call["name"] = function.name
+                    if function.arguments:
+                        call["arguments"] += function.arguments
+        result = []
+        for index in sorted(calls):
+            call = calls[index]
+            arguments, raw_arguments = parse_tool_arguments(call["arguments"])
+            result.append(ToolCall(id=call["id"] or new_tool_call_id(), name=call["name"],
+                                   arguments=arguments, raw_arguments=raw_arguments))
+        return result
+
     def handle_error(self, e: Exception) -> Optional[dict]:
         return _handle_openai_error(e)
 
@@ -225,6 +284,25 @@ class OpenAIResponsesStreamGenerator(StreamGenerator):
             if not processor.add_text(event.delta):
                 return False
         return True
+
+    @staticmethod
+    def _done_items(chunks, item_type):
+        for chunk in chunks:
+            if getattr(chunk, "type", None) == "response.output_item.done" and chunk.item.type == item_type:
+                yield chunk.item
+
+    def extract_tool_calls(self, chunks) -> List[ToolCall]:
+        # the completed item has the whole arguments string; the deltas before it are skipped
+        result = []
+        for item in self._done_items(chunks, "function_call"):
+            arguments, raw_arguments = parse_tool_arguments(item.arguments)
+            result.append(ToolCall(id=item.call_id, name=item.name,
+                                   arguments=arguments, raw_arguments=raw_arguments))
+        return result
+
+    def extract_provider_data(self, chunks, tool_calls) -> Optional[dict]:
+        reasoning = [item.model_dump(exclude_none=True) for item in self._done_items(chunks, "reasoning")]
+        return {"api": RESPONSES_API, "reasoning": reasoning} if reasoning else None
 
     def extract_usage(self, chunks) -> Optional[dict]:
         for chunk in reversed(chunks):
@@ -301,6 +379,10 @@ def generate_content(
         responses_kwargs = dict(kwargs)
         if "response_format" in responses_kwargs:
             responses_kwargs["text"] = _response_format_to_text_format(responses_kwargs.pop("response_format"))
+        if responses_kwargs.get("tools"):
+            # strict is a required field here; True would force every property required,
+            # which conflicts with ordinary functions that have defaulted parameters
+            responses_kwargs["tools"] = [{"type": "function", **d, "strict": False} for d in responses_kwargs["tools"]]
         # include_thoughts=False must stop the thinking itself, as it does on the
         # other providers; omitting `reasoning` would leave the model's own default
         # effort in place, so effort "none" is sent instead (without a summary).
@@ -309,6 +391,11 @@ def generate_content(
                 responses_kwargs["reasoning"] = {"effort": reasoning_effort or "medium", "summary": "auto"}
             else:
                 responses_kwargs["reasoning"] = {"effort": reasoning_effort or "none"}
+            if responses_kwargs.get("tools"):
+                # under store=False, reasoning carries over to the next round of a tool
+                # loop only if its encrypted content is returned and replayed; only with
+                # tools, since it adds about 1.7 KB per round and helps quality only
+                responses_kwargs["include"] = ["reasoning.encrypted_content"]
 
         generator = OpenAIResponsesStreamGenerator(
             model=model,
@@ -332,12 +419,17 @@ def generate_content(
     # reasoning_effort and leave include_thoughts at its True default, so this is a no-op
     # for them.
     completion_kwargs = dict(kwargs)
+    if completion_kwargs.get("tools"):
+        completion_kwargs["tools"] = [{"type": "function", "function": d} for d in completion_kwargs["tools"]]
     if reasoning_effort is not None:
         completion_kwargs["reasoning_effort"] = reasoning_effort
-    if not include_thoughts and effective_base_url is None:
+    if (not include_thoughts or completion_kwargs.get("tools")) and effective_base_url is None:
         # real OpenAI forced onto Chat Completions (USE_COMPLETIONS) rejects
         # chat_template_kwargs as an unknown parameter; stop the thinking through
-        # reasoning_effort instead, as the Responses API branch above does
+        # reasoning_effort instead, as the Responses API branch above does. With
+        # tools it rejects any effort but "none" ("Function tools with
+        # reasoning_effort are not supported"), and leaving it unset applies the
+        # model's default, so "none" is sent there too
         if not NON_REASONING_MODEL_RE.match(model):
             completion_kwargs["reasoning_effort"] = reasoning_effort or "none"
     elif not include_thoughts:

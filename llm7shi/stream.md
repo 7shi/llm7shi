@@ -20,3 +20,8 @@ This module provides a unified base class using the Template Method Pattern to s
 **Problem**: Using helper functions with callbacks required passing many arguments (like `model`, `config`, `contents`, and `file`) and required inner functions to capture the lexical scope.
 
 **Solution**: Adopted the Template Method Pattern with class inheritance. All variables are held as instance attributes of the generator class, and provider-specific hook methods (like `make_stream`, `process_chunk`, and `handle_error`) are overridden, improving structure and code readability.
+
+### Challenge 4: Tool Calls Arrive in Different Shapes
+**Problem**: Calls arrive whole (Gemini, Ollama), as per-index fragments (Chat Completions) or as completed items (Responses API), and feeding their arguments through `StreamProcessor` would subject them to checks tuned for prose.
+
+**Solution**: `extract_tool_calls()` and `extract_provider_data()` run on the recorded chunks after the stream ends, parallel to `extract_usage()`, so `process_chunk()` stays unchanged on every provider.

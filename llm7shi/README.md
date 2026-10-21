@@ -136,6 +136,7 @@ Unified interface for OpenAI, Gemini, and Ollama APIs, enabling seamless switchi
 - Preserves provider-specific features
 - Delegates OpenAI and Ollama processing to respective modules
 - `include_thoughts`/`reasoning_effort` reach the `openai:` vendor too, controlling reasoning summary capture (see [openai.md](openai.md))
+- `tools=[...]` sends tool definitions; the requested calls come back as `Response.tool_calls`, unexecuted, and calls/results in the history are converted per provider
 
 **Note**: This module is optional and not exported in `__init__.py`. Import explicitly:
 ```python
@@ -189,6 +190,7 @@ XML serialization/deserialization utilities for message logs, with flat style fo
 - `xml_to_messages()` - Convert a minidom Document back to a list of message dicts
 - CDATA end sequence (`]]>`) escape/unescape handling to prevent parsing errors
 - Message images saved as `<image src="..." mime="..."/>` references (Base64 only for images given as bytes) and read back on load
+- Tool calls, tool results and `provider_data` round-trip, so a history saved mid-loop resumes
 
 
 ### [client.py](client.py) - LLM Client
@@ -204,6 +206,7 @@ Stateful LLM client encapsulating chat history tracking, XML serialization integ
 - `usages` list collecting every call's `Usage`, including quality retries, for `sum(client.usages)`; `show_usage=True` also prints each one as it arrives
 - `to_xml()` and `load_xml()` helper methods for seamless history persistence
 - `images=[...]` attaches images (paths, `Path`s or bytes) to the turn's last prompt message; they stay in the history for later turns
+- `tools=[...]` (callables, Pydantic models or dicts) for tool calling: calls are recorded in the history unexecuted, `add_tool_result(call, result)` answers them, and `client()` without a prompt sends the results back
 
 
 
@@ -216,6 +219,17 @@ Normalizes image sources for the `images` key of user messages, which each provi
 - `Image.load(source)` - Read a file path, `Path` or bytes into `Image(data, mime_type, path)`; the MIME type comes from the extension or, for bytes, the PNG/JPEG/GIF/WebP signature
 - `to_data_url()` / `to_base64()` for providers that take encoded images
 - `load_images()` - Normalize a message's `images` list
+
+### [tool.py](tool.py) - Tool Calling
+Shared conventions for tool calling: definitions, results and the history check. For the provider APIs behind it, see [docs/20261022-tool-calling.md](../docs/20261022-tool-calling.md).
+
+**Documentation**: [tool.md](tool.md)
+
+**Key Features**:
+- `tool_definition()` - Normalize a callable, Pydantic model or dict into `{"name", "description", "parameters"}`
+- `tool_result_content()` - A tool's return value as the string sent back (str as-is, `Exception` as `Error: ...`, otherwise JSON)
+- `check_tool_results()` - Reject a history whose calls are not answered right after them
+- `ToolCall` (in `response.py`) - `id`, `name`, `arguments` dict, and `raw_arguments` when parsing failed
 
 ### [monitor.py](monitor.py) - Stream Output Monitoring
 Stream monitoring for output quality control, including repetition detection and length limits.
@@ -359,6 +373,14 @@ response = generate_with_schema(
     model="google:gemini-2.5-flash",
 )
 
+# Tool calls come back unexecuted; results go back as `tool` messages
+def get_weather(city: str) -> dict:
+    """Get the current weather for a city."""
+    ...
+response = generate_with_schema(["Weather in Tokyo?"], model="google:", tools=[get_weather])
+for call in response.tool_calls:
+    print(call.name, call.arguments)
+
 # Multi-turn conversation with message format
 messages = [
     {"role": "system", "content": "You are helpful."},
@@ -409,6 +431,7 @@ llm7shi/
 ├── statusline.py    # Rich-based progress display (optional)
 ├── monitor.py       # Stream output monitoring
 ├── xml.py           # XML serialization/deserialization
+├── tool.py          # Tool calling conventions
 └── client.py        # Stateful LLM client
 ```
 
