@@ -123,9 +123,15 @@ def test_usage_recorded_for_failed_turn(monkeypatch, tmp_path, capsys):
 
 
 def test_exit_and_help(monkeypatch, capsys):
-    gen = _run(monkeypatch, ["/help", "/exit", "never sent"], _reply)
-    assert "/think on|off" in capsys.readouterr().out
+    gen = _run(monkeypatch, ["/help", "/h", "/?", "/exit", "never sent"], _reply)
+    out = capsys.readouterr().out
+    assert out.count("/think on|off") == 3 and "unknown command" not in out
     gen.assert_not_called()
+
+
+@pytest.mark.parametrize("cmd", ["/exit", "/quit", "/q"])
+def test_exit_aliases(monkeypatch, cmd):
+    _run(monkeypatch, [cmd, "never sent"], _reply).assert_not_called()
 
 
 def test_error_keeps_session(monkeypatch, capsys):

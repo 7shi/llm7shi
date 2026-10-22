@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`/h`, `/?`, `/quit` and `/q` in `llm7shi chat`** - Shortcuts for `/help` and `/exit`
+
 ### Fixed
 - **`/image` in `llm7shi chat`** - No longer prints "unknown command" after handling the command
 

@@ -22,8 +22,8 @@ HELP = """\
 /image            Show the images waiting to be sent
 /image clear      Discard the waiting images
 /clear            Clear the conversation history
-/help             Show this help
-/exit             Exit (or Ctrl+D)"""
+/help, /h, /?     Show this help
+/exit, /quit, /q  Exit (or Ctrl+D)"""
 
 
 BASH_TIMEOUT = 60  # seconds
@@ -139,9 +139,9 @@ def _command(client: Client, line: str, pending: list[Image]) -> bool:
     if cmd == "/image":
         # the rest of the line as one path, so paths with spaces work
         _image_command(line[len(cmd):].strip(), pending)
-    elif cmd == "/exit":
+    elif cmd in ("/exit", "/quit", "/q"):
         return False
-    elif cmd == "/help":
+    elif cmd in ("/help", "/h", "/?"):
         print(HELP)
     elif cmd == "/clear":
         client.history.clear()
