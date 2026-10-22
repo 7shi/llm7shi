@@ -166,6 +166,7 @@ def test_image_errors_and_clear(monkeypatch, tmp_path, capsys):
     captured = capsys.readouterr()
     assert "FileNotFoundError" in captured.err
     assert "images cleared" in captured.out and "no images" in captured.out
+    assert "unknown command" not in captured.out
     assert "images" not in gen.call_args.args[0][0]
 
 

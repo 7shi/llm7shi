@@ -141,7 +141,7 @@ def _command(client: Client, line: str, pending: list[Image]) -> bool:
         _image_command(line[len(cmd):].strip(), pending)
     elif cmd == "/exit":
         return False
-    if cmd == "/help":
+    elif cmd == "/help":
         print(HELP)
     elif cmd == "/clear":
         client.history.clear()
