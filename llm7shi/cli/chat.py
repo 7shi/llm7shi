@@ -76,7 +76,7 @@ def _run_tool(call: ToolCall) -> str | Exception:
 def token_rates(resp: Response) -> dict[str, float]:
     """Tokens/s for the input and answer of one response, from its stream timestamps.
 
-    Input: input tokens over request to first chunk (network latency included, so a
+    Input: uncached input tokens (cached ones excluded) over request to first chunk (network latency included, so a
     lower bound). Output: answer tokens (output minus reasoning) over the answer's
     own span. Reasoning is left out because OpenAI and Gemini do not stream their
     thinking in full, so its timing is noise. Without a reasoning count (e.g. Ollama)
@@ -88,8 +88,10 @@ def token_rates(resp: Response) -> dict[str, float]:
     if usage is None or resp.start_time is None or resp.end_time is None:
         return rates
     first = min((t for t in (resp.thoughts_start_time, resp.text_start_time) if t is not None), default=None)
-    if first is not None and usage.input_tokens and first > resp.start_time:
-        rates["input_tokens"] = usage.input_tokens / (first - resp.start_time)
+    # cache hits aren't processed again, so only the uncached part counts as prefill work
+    fresh = (usage.input_tokens or 0) - (usage.cached_tokens or 0)
+    if first is not None and fresh > 0 and first > resp.start_time:
+        rates["input_tokens"] = fresh / (first - resp.start_time)
     if resp.text_start_time is not None and usage.output_tokens:
         if usage.reasoning_tokens is not None:
             tokens, since = usage.output_tokens - usage.reasoning_tokens, resp.text_start_time

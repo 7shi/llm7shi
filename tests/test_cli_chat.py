@@ -335,3 +335,9 @@ def test_bash_error_after_results_keeps_session(monkeypatch, capsys):
     assert "RuntimeError: boom" in capsys.readouterr().err
     # the answered call stays in history, followed directly by the next message
     assert [m["role"] for m in calls[-1]] == ["user", "assistant", "tool", "user"]
+
+
+def test_token_rates_excludes_cached_input():
+    # 40 input of which 30 cached: only the 10 fresh tokens over 2s
+    resp = _resp({"input_tokens": 40, "cached_tokens": 30, "output_tokens": 10}, text_start=2.0)
+    assert token_rates(resp)["input_tokens"] == 5.0

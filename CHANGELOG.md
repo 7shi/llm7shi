@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Input tokens/s in `llm7shi chat`** - Cached input tokens are no longer counted, so a cache hit no longer inflates the rate
+
 ## [0.26.2] - 2026-11-02
 
 ### Added
