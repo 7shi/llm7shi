@@ -21,7 +21,7 @@ HELP = """\
 /image <path>     Attach an image to the next message
 /image            Show the images waiting to be sent
 /image clear      Discard the waiting images
-/clear            Clear the conversation history
+/clear            Clear the conversation history and waiting images
 /help, /h, /?     Show this help
 /exit, /quit, /q  Exit (or Ctrl+D)"""
 
@@ -119,6 +119,10 @@ def _image_command(arg: str, pending: list[Image]) -> None:
         pending.clear()
         print("images cleared")
     elif arg:
+        # compared by resolved path so `a.png` and `./a.png` count as the same file
+        if any(image.path and Path(image.path).resolve() == Path(arg).resolve() for image in pending):
+            error(f"already attached: {arg}")
+            return
         try:
             # loaded now so a bad path is reported here rather than after typing the message
             pending.append(Image.load(arg))
@@ -145,6 +149,7 @@ def _command(client: Client, line: str, pending: list[Image]) -> bool:
         print(HELP)
     elif cmd == "/clear":
         client.history.clear()
+        pending.clear()  # images queued for the old conversation should not leak into the new one
         print("history cleared")
     elif cmd == "/think":
         if args and args[0] in ("on", "off"):

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **`/clear` in `llm7shi chat`** - Also discards the images waiting to be sent
+- **`/image <path>` in `llm7shi chat`** - Attaching the same file twice is now an error
+
 ## [0.26.1] - 2026-10-22
 
 ### Added

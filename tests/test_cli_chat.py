@@ -176,6 +176,23 @@ def test_image_errors_and_clear(monkeypatch, tmp_path, capsys):
     assert "images" not in gen.call_args.args[0][0]
 
 
+def test_image_duplicate_rejected(monkeypatch, tmp_path, capsys):
+    path = tmp_path / "a.png"
+    path.write_bytes(PNG)
+    monkeypatch.chdir(tmp_path)
+    gen = _run(monkeypatch, [f"/image {path}", "/image a.png", "Hi"], _reply)
+    assert "already attached: a.png" in capsys.readouterr().err
+    assert len(gen.call_args.args[0][0]["images"]) == 1
+
+
+def test_clear_discards_images(monkeypatch, tmp_path, capsys):
+    path = tmp_path / "a.png"
+    path.write_bytes(PNG)
+    gen = _run(monkeypatch, [f"/image {path}", "/clear", "/image", "Hi"], _reply)
+    assert "no images" in capsys.readouterr().out
+    assert "images" not in gen.call_args.args[0][0]
+
+
 def test_image_kept_after_failed_turn(monkeypatch, tmp_path, capsys):
     path = tmp_path / "a.png"
     path.write_bytes(PNG)
