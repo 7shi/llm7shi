@@ -22,6 +22,7 @@ HELP = """\
 /image            Show the images waiting to be sent
 /image clear      Discard the waiting images
 /clear            Clear the conversation history and waiting images
+/copy             Copy the last response to the clipboard (needs wl-copy)
 /help, /h, /?     Show this help
 /exit, /quit, /q  Exit (or Ctrl+D)"""
 
@@ -137,6 +138,28 @@ def _image_command(arg: str, pending: list[Image]) -> None:
         print("no images")
 
 
+def _copy(history: list[dict]) -> None:
+    """Handle /copy: put the last response's text on the clipboard with wl-copy."""
+    # the last assistant message with text: a tool-call message may have none
+    text = next((m["content"] for m in reversed(history)
+                 if m.get("role") == "assistant" and m.get("content")), None)
+    if text is None:
+        print("no response to copy")
+        return
+    # Wayland only for now; other clipboards would need their own tool (xclip, pbcopy, ...)
+    if shutil.which("wl-copy") is None:
+        error("wl-copy is not available")
+        return
+    # no pipes for stdout/stderr: wl-copy leaves a child serving the clipboard that
+    # inherits them, so reading them to EOF would hang until the clipboard changes;
+    # its own error messages go straight to the terminal instead
+    proc = subprocess.run(["wl-copy"], input=text, text=True, stdout=subprocess.DEVNULL)
+    if proc.returncode != 0:
+        error(f"wl-copy failed (exit code {proc.returncode})")
+        return
+    print(f"copied {len(text):,} characters")
+
+
 def _command(client: Client, line: str, pending: list[Image]) -> bool:
     """Handle a /command; return False when the session should end."""
     cmd, *args = line.split()
@@ -151,6 +174,8 @@ def _command(client: Client, line: str, pending: list[Image]) -> bool:
         client.history.clear()
         pending.clear()  # images queued for the old conversation should not leak into the new one
         print("history cleared")
+    elif cmd == "/copy":
+        _copy(client.history)
     elif cmd == "/think":
         if args and args[0] in ("on", "off"):
             client.include_thoughts = args[0] == "on"

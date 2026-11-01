@@ -2,6 +2,7 @@
 Tests for `llm7shi chat` in llm7shi/cli/chat.py (no network: generate_with_schema is mocked).
 """
 
+import subprocess
 from unittest.mock import patch
 
 import pytest
@@ -55,6 +56,24 @@ def test_clear_history(monkeypatch, capsys):
     assert "history cleared" in capsys.readouterr().out
     # the second call sends only its own prompt, not the first turn
     assert gen.call_args_list[1].args[0] == [{"role": "user", "content": "second"}]
+
+
+def test_copy(monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr("llm7shi.cli.chat.shutil.which", lambda name: "/usr/bin/wl-copy")
+    monkeypatch.setattr("llm7shi.cli.chat.subprocess.run",
+                        lambda args, **kwargs: calls.append((args, kwargs["input"])) or
+                        subprocess.CompletedProcess(args, 0, "", ""))
+    _run(monkeypatch, ["/copy", "Hello", "/copy"], _reply)
+    out = capsys.readouterr().out
+    assert "no response to copy" in out and "copied 2 characters" in out
+    assert calls == [(["wl-copy"], "Hi")]
+
+
+def test_copy_without_wl_copy(monkeypatch, capsys):
+    monkeypatch.setattr("llm7shi.cli.chat.shutil.which", lambda name: None)
+    _run(monkeypatch, ["Hello", "/copy"], _reply)
+    assert "wl-copy is not available" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("args,forced", [
