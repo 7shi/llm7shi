@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-11-07
+
 ### Added
 - **`markdown` option in `generate_with_schema()` and `Client`** - `markdown=False` streams the text as it arrives, without terminal formatting, for pipes and files
 - **`extra_body` in `generate_with_schema()` and `Client`** - Adds server-specific fields to requests for OpenAI-compatible vendors, e.g. chat-template variables or sampling parameters on llama.cpp; rejected for `google:` and `ollama:`
