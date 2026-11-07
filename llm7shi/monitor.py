@@ -12,7 +12,7 @@ from typing import Optional
 from math import ceil
 import re
 
-from .terminal import MarkdownStreamConverter
+from .terminal import MarkdownStreamConverter, PlainStreamConverter
 
 # Lookup table for required repetitions (pattern_len 1-20)
 # Generated dynamically by _initialize_required_reps_table()
@@ -276,7 +276,7 @@ class StreamMonitor:
         if self.max_length is not None and len(text) >= self.max_length:
             self.max_length_exceeded = self.max_length
             if file:
-                print(self.converter.feed("\n\n⚠️ **Max length reached, stopping generation**\n"), file=file)
+                self._warn("Max length reached, stopping generation", file)
             return False
         
         # Check for repetition if enabled
@@ -285,7 +285,7 @@ class StreamMonitor:
             if _calculate_trailing_whitespace_weight(text) >= self.whitespace_threshold:
                 self.repetition_detected = True
                 if file:
-                    print(self.converter.feed("\n\n⚠️ **Excessive whitespace detected, stopping generation**\n"), file=file)
+                    self._warn("Excessive whitespace detected, stopping generation", file)
                 return False
             
             self.next_check += self.check_interval
@@ -296,11 +296,20 @@ class StreamMonitor:
                 if detect_repetition(text):
                     self.repetition_detected = True
                     if file:
-                        print(self.converter.feed("\n\n⚠️ **Repetition detected, stopping generation**\n"), file=file)
+                        self._warn("Repetition detected, stopping generation", file)
                     return False
                 self.rep_check_count = 0
 
         return True
+
+    def _warn(self, message, file):
+        """Show a stop warning, through the stream's error() hook when it has one
+        (see terminal.error), so a caller keeping the stream for the answer alone
+        can send warnings elsewhere."""
+        if hasattr(file, "error"):
+            file.error(f"⚠️ {message}")
+        else:
+            print(self.converter.feed(f"\n\n⚠️ **{message}**\n"), file=file)
 
 
 THINKING_HEADER = "🤔 **Thinking...**\n"
@@ -324,15 +333,17 @@ class StreamProcessor:
     desync the conversation history from the server-side KV cache on resend.
     """
 
-    def __init__(self, file=sys.stdout, max_length=None, check_repetition=True):
+    def __init__(self, file=sys.stdout, max_length=None, check_repetition=True, markdown=True):
         """Initialize the stream processor.
 
         Args:
             file: Output file for streaming display (None to suppress display)
             max_length: Maximum length of the answer text (None for no limit)
             check_repetition: Whether to check for repetitive patterns
+            markdown: Whether to convert Markdown into terminal formatting
+                (False keeps the displayed text raw, e.g. for a pipe or a file)
         """
-        self.converter = MarkdownStreamConverter()
+        self.converter = MarkdownStreamConverter() if markdown else PlainStreamConverter()
         self.file = file
         self.thoughts = ""  # Raw server thoughts (verbatim)
         self.text = ""      # Raw server answer text (verbatim)

@@ -64,6 +64,7 @@ def generate_with_schema(
     show_params: bool = True,
     max_length: Optional[int] = None,
     check_repetition: bool = True,
+    markdown: bool = True,
     tools: Optional[List[ToolSource]] = None,
 ) -> Response:
     """Generate content using OpenAI, Gemini, or Ollama API.
@@ -81,6 +82,10 @@ def generate_with_schema(
         show_params: Whether to display parameters before generation
         max_length: Maximum length of generated text (default: None, no limit)
         check_repetition: Whether to check for repetitive patterns (default: True)
+        markdown: Whether the streamed display converts Markdown into terminal
+            formatting (default: True); False writes the text to `file` as it
+            arrives, e.g. for a pipe or a file. Stop warnings then go to the
+            stream's error() hook if it has one
         tools: Tool definitions (flat dicts, Pydantic models or callables; see
             llm7shi.tool.tool_definition). The requested calls come back as
             Response.tool_calls and are never executed here. Not combinable
@@ -137,7 +142,7 @@ def generate_with_schema(
         if vendor_prefix == "openrouter":
             extra_body = {"reasoning": {"enabled": include_thoughts}}
 
-        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, extra_body=extra_body, send_stream_options=vendor_config.get("send_stream_options", True), tools=definitions)
+        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, extra_body=extra_body, send_stream_options=vendor_config.get("send_stream_options", True), tools=definitions, markdown=markdown)
 
     elif vendor_prefix == "llama.cpp":
         # llama-server needs no API key and ignores the model name (it serves one model
@@ -151,14 +156,14 @@ def generate_with_schema(
         if "@" not in actual_model and "OPENAI_BASE_URL" not in os.environ:
             actual_model = f"{actual_model}@http://localhost:8080/v1"
 
-        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, include_thoughts=include_thoughts, reasoning_effort=reasoning_effort, tools=definitions)
+        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, include_thoughts=include_thoughts, reasoning_effort=reasoning_effort, tools=definitions, markdown=markdown)
 
     elif vendor_prefix == "google":
-        return _generate_with_gemini(actual_model, contents, schema, temperature, system_prompt, include_thoughts, thinking_budget, file, show_params, max_length, check_repetition, tools=definitions)
+        return _generate_with_gemini(actual_model, contents, schema, temperature, system_prompt, include_thoughts, thinking_budget, file, show_params, max_length, check_repetition, tools=definitions, markdown=markdown)
     elif vendor_prefix == "openai":
-        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, include_thoughts=include_thoughts, reasoning_effort=reasoning_effort, tools=definitions)
+        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, include_thoughts=include_thoughts, reasoning_effort=reasoning_effort, tools=definitions, markdown=markdown)
     elif vendor_prefix == "ollama":
-        return _generate_with_ollama(actual_model, contents, schema, temperature, system_prompt, include_thoughts, file, show_params, max_length, check_repetition, tools=definitions)
+        return _generate_with_ollama(actual_model, contents, schema, temperature, system_prompt, include_thoughts, file, show_params, max_length, check_repetition, tools=definitions, markdown=markdown)
     else:
         raise ValueError(f"Unsupported vendor prefix: {vendor_prefix}")
 
@@ -175,6 +180,7 @@ def _generate_with_gemini(
     show_params: bool = True,
     max_length=None,
     check_repetition: bool = True,
+    markdown: bool = True,
     tools=None,
 ) -> Response:
     """Generate with Gemini API."""
@@ -228,7 +234,8 @@ def _generate_with_gemini(
         thinking_budget=thinking_budget,
         file=file,
         max_length=max_length,
-        check_repetition=check_repetition
+        check_repetition=check_repetition,
+        markdown=markdown
     )
 
     # Return Response object
@@ -245,6 +252,7 @@ def _generate_with_openai(
     show_params: bool = True,
     max_length=None,
     check_repetition: bool = True,
+    markdown: bool = True,
     extra_body=None,
     include_thoughts: bool = True,
     reasoning_effort: Optional[str] = None,
@@ -312,6 +320,7 @@ def _generate_with_openai(
         file=file,
         max_length=max_length,
         check_repetition=check_repetition,
+        markdown=markdown,
         base_url=base_url,
         api_key_env=api_key_env,
         include_thoughts=include_thoughts,
@@ -332,6 +341,7 @@ def _generate_with_ollama(
     show_params: bool = True,
     max_length=None,
     check_repetition: bool = True,
+    markdown: bool = True,
     tools=None,
 ) -> Response:
     """Generate with Ollama API with streaming."""
@@ -368,5 +378,6 @@ def _generate_with_ollama(
         file=file,
         max_length=max_length,
         check_repetition=check_repetition,
+        markdown=markdown,
         **kwargs
     )

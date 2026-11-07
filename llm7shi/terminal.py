@@ -214,6 +214,17 @@ def convert_markdown(text):
     return result
 
 
+class PlainStreamConverter:
+    """Pass-through stand-in for MarkdownStreamConverter, for output kept as raw
+    text (a pipe or a file) where terminal color codes would corrupt it."""
+
+    def feed(self, chunk):
+        return chunk
+
+    def flush(self):
+        return ""
+
+
 class MarkdownStreamConverter:
     """
     Class for incrementally converting Markdown received in streams.
@@ -505,6 +516,11 @@ class ConsoleStream:
 
     def error(self, text: str) -> None:
         """Hook for error messages. Override to custom alert/logging/styling components."""
+        if self._buf:
+            # a stop warning arrives mid-line; emit the pending line first so the
+            # warning doesn't appear above the text it interrupted
+            self.print(self._buf, end="\n")
+            self._buf = ""
         self.print(text, end="\n")
 
 

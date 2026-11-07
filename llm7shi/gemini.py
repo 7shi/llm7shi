@@ -250,6 +250,7 @@ def generate_content_retry(
     show_params=True,
     max_length=None,
     check_repetition=True,
+    markdown=True,
 ):
     """Generate content with retry logic and return a Response object."""
     # Use default model if none specified
@@ -286,6 +287,7 @@ def generate_content_retry(
         file=file,
         max_length=max_length,
         check_repetition=check_repetition,
+        markdown=markdown,
         include_thoughts=include_thoughts,
     )
     return generator.generate()

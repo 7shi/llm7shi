@@ -63,4 +63,9 @@ For detailed algorithm design and edge case analysis, see [Quasi-Repetition Dete
 
 **Solution**: Introduced `StreamProcessor`, a higher-level class that owns the `MarkdownStreamConverter` and both `StreamMonitor` instances and exposes a tiny provider-facing API: `add_thought(chunk)`, `add_text(chunk)`, and `finalize()`. Providers no longer touch the converter or monitors directly; each streaming loop collapses to feeding chunks and breaking when a method returns `False`. This keeps `StreamMonitor` a pure, provider-agnostic text checker while concentrating the display/state concerns in one place.
 
+### Raw Display for Pipes and Files
+**Problem**: The display always went through `MarkdownStreamConverter`, so output streamed to a pipe or a file had its Markdown markers replaced by terminal color codes, and stop warnings were written into the same stream as the answer.
+
+**Solution**: `markdown=False`, passed from `Client`/`generate_with_schema()` down to `StreamProcessor` like `check_repetition`, swaps in a pass-through converter. It stays `True` by default rather than following `isatty()`, so existing output is unchanged and wrappers such as `ConsoleStream`, which have no such notion, keep their formatting. Stop warnings now use the stream's `error()` hook when it has one, the hook `Client`'s retry messages and retry countdowns already use, so a single wrapper can keep the stream for the answer alone.
+
 ## Template Filter Integration

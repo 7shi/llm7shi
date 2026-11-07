@@ -102,6 +102,7 @@ def generate_content(
     file=sys.stdout,
     max_length=None,
     check_repetition: bool = True,
+    markdown: bool = True,
     **kwargs
 ) -> Response:
     """Generate with Ollama API with streaming and monitoring."""
@@ -131,6 +132,7 @@ def generate_content(
         file=file,
         max_length=max_length,
         check_repetition=check_repetition,
+        markdown=markdown,
         client=client,
         messages=ollama_messages,
     )

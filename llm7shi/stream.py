@@ -21,6 +21,7 @@ class StreamGenerator:
         file = sys.stdout,
         max_length: Optional[int] = None,
         check_repetition: bool = True,
+        markdown: bool = True,
         message: str = "Retrying ({retry}/{max_retries})...",
     ):
         self.model = model
@@ -29,6 +30,7 @@ class StreamGenerator:
         self.file = file
         self.max_length = max_length
         self.check_repetition = check_repetition
+        self.markdown = markdown
         self.message = message
 
     def make_stream(self) -> Any:
@@ -84,7 +86,8 @@ class StreamGenerator:
             processor = StreamProcessor(
                 file=self.file,
                 max_length=self.max_length,
-                check_repetition=self.check_repetition
+                check_repetition=self.check_repetition,
+                markdown=self.markdown,
             )
             chunks = []
             try:

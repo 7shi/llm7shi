@@ -26,6 +26,7 @@ class Client:
         show_params: bool = True,
         max_length: Optional[int] = None,
         check_repetition: bool = True,
+        markdown: bool = True,
         # Extended arguments
         retries: int = DEFAULT_LLM_RETRIES,
         keep_history: bool = True,
@@ -41,6 +42,7 @@ class Client:
         self.show_params = show_params
         self.max_length = max_length
         self.check_repetition = check_repetition
+        self.markdown = markdown
         self.retries = retries
         # False turns off only the writing of turns: history is still sent, so a
         # system prompt set once still applies to every call, while independent
@@ -71,6 +73,7 @@ class Client:
             show_params=self.show_params,
             max_length=self.max_length,
             check_repetition=self.check_repetition,
+            markdown=self.markdown,
             retries=self.retries,
             keep_history=self.keep_history,
             add_json_descriptions=self.add_json_descriptions,
@@ -225,6 +228,7 @@ class Client:
                 show_params=self.show_params,
                 max_length=self.max_length,
                 check_repetition=self.check_repetition,
+                markdown=self.markdown,
                 file=self.file,
                 tools=tools,
             )

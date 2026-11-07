@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`markdown` option in `generate_with_schema()` and `Client`** - `markdown=False` streams the text as it arrives, without terminal formatting, for pipes and files
+
+### Changed
+- **Stop warnings** - Repetition and max-length warnings go to the output stream's `error()` hook when it has one, like retry messages (`ConsoleStream` prints the interrupted line first)
+
 ## [0.26.3] - 2026-11-02
 
 ### Fixed

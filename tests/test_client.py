@@ -189,6 +189,7 @@ def test_client_call_parameter_propagation(mock_generate):
         show_params=True,
         max_length=10000,
         check_repetition=False,
+        markdown=True,
         file=ANY,
         tools=None,
     )

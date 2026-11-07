@@ -322,6 +322,7 @@ def generate_content(
     file=sys.stdout,
     max_length=None,
     check_repetition: bool = True,
+    markdown: bool = True,  # False keeps the streamed display raw (no terminal formatting)
     base_url: str = None,  # points at OpenAI-compatible endpoints (llama.cpp, LocalAI, etc.)
     api_key_env: str = None,
     include_thoughts: bool = True,  # Responses API: False disables thinking via reasoning.effort "none" and skips the summary; Chat Completions: False disables thinking via extra_body.chat_template_kwargs.enable_thinking
@@ -404,6 +405,7 @@ def generate_content(
             file=file,
             max_length=max_length,
             check_repetition=check_repetition,
+            markdown=markdown,
             client=client,
             instructions=instructions,
             input_items=input_items,
@@ -446,6 +448,7 @@ def generate_content(
         file=file,
         max_length=max_length,
         check_repetition=check_repetition,
+        markdown=markdown,
         client=client,
         messages=_messages_to_chat_messages(messages),
         needs_gpt_oss_filter=needs_gpt_oss_filter,

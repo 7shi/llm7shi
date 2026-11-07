@@ -158,6 +158,19 @@ while resp.tool_calls:
 
 `Client` never runs a tool itself. For how each provider handles tool calls and why the loop is the caller's, see [docs/20261022-tool-calling.md](docs/20261022-tool-calling.md).
 
+### Raw Streamed Output
+
+Streamed output is converted from Markdown into terminal formatting. `markdown=False` writes the text as it arrives instead, for a pipe or a file:
+
+```python
+import sys
+from llm7shi import Client
+
+client = Client(model="ollama:", markdown=sys.stdout.isatty())
+```
+
+Stop warnings (repetition, max length) go to the stream's `error()` hook when it has one, like retry messages, so a wrapper can send them to stderr.
+
 See [llm7shi/README.md](llm7shi/README.md) for comprehensive multi-provider examples including OpenRouter, X.AI, Cerebras, custom endpoints, and message formats.
 
 ## Usage Management
