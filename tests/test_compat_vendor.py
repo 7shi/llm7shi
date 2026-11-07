@@ -557,3 +557,68 @@ class TestOpenRouterReasoningControl:
 
         call_kwargs = mock_generate.call_args.kwargs
         assert "extra_body" not in call_kwargs
+
+
+class TestExtraBody:
+    """Test extra_body forwarding to OpenAI-compatible vendors"""
+    # rejected on google:/ollama:, which have no such mechanism, since a silently
+    # dropped field (e.g. a template variable) changes the output without an error
+
+    @pytest.mark.parametrize("model", ["llama.cpp:plamo", "openai:m@http://localhost:8000/v1",
+                                       "gpt-4.1-mini", "groq:llama-3.3-70b-versatile"])
+    @patch('llm7shi.openai.generate_content')
+    def test_forwarded(self, mock_generate, model, monkeypatch):
+        monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+        monkeypatch.setenv("GROQ_API_KEY", "dummy")
+        mock_generate.return_value = "response"
+        body = {"chat_template_kwargs": {"target_lang": "en"}, "top_k": 20}
+
+        generate_with_schema(contents=["Test"], model=model, extra_body=body)
+
+        assert mock_generate.call_args.kwargs["extra_body"] == body
+
+    @patch('llm7shi.openai.generate_content')
+    def test_no_extra_body_when_empty(self, mock_generate):
+        mock_generate.return_value = "response"
+
+        generate_with_schema(contents=["Test"], model="llama.cpp:plamo")
+        assert "extra_body" not in mock_generate.call_args.kwargs
+
+        generate_with_schema(contents=["Test"], model="llama.cpp:plamo", extra_body={})
+        assert "extra_body" not in mock_generate.call_args.kwargs
+
+    @patch('llm7shi.openai.generate_content')
+    def test_openrouter_merges_reasoning(self, mock_generate, monkeypatch):
+        """reasoning.enabled is added without dropping the caller's fields"""
+        monkeypatch.setenv("OPENROUTER_API_KEY", "dummy")
+        mock_generate.return_value = "response"
+        body = {"reasoning": {"effort": "high"}, "provider": {"sort": "price"}}
+
+        generate_with_schema(contents=["Test"], model="openrouter:some/model",
+                             include_thoughts=False, extra_body=body)
+
+        assert mock_generate.call_args.kwargs["extra_body"] == {
+            "reasoning": {"effort": "high", "enabled": False},
+            "provider": {"sort": "price"},
+        }
+        assert body == {"reasoning": {"effort": "high"}, "provider": {"sort": "price"}}
+
+    @pytest.mark.parametrize("model", ["google:gemini-2.5-flash", "gemini-2.5-flash", "", "ollama:qwen3:4b"])
+    def test_unsupported_vendors_raise(self, model):
+        with pytest.raises(ValueError, match="extra_body"):
+            generate_with_schema(contents=["Test"], model=model, extra_body={"top_k": 20})
+
+    @patch('llm7shi.openai.OpenAI')
+    def test_merges_with_enable_thinking(self, mock_openai_cls, monkeypatch):
+        """include_thoughts=False adds enable_thinking without dropping the caller's variables"""
+        monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+        mock_create = mock_openai_cls.return_value.chat.completions.create
+        mock_create.return_value = iter([])
+        body = {"chat_template_kwargs": {"target_lang": "en"}}
+
+        generate_with_schema(contents=["Test"], model="llama.cpp:plamo", include_thoughts=False,
+                             extra_body=body, file=None, show_params=False)
+
+        sent = mock_create.call_args.kwargs["extra_body"]["chat_template_kwargs"]
+        assert sent == {"target_lang": "en", "enable_thinking": False}
+        assert body == {"chat_template_kwargs": {"target_lang": "en"}}

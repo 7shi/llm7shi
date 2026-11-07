@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **`markdown` option in `generate_with_schema()` and `Client`** - `markdown=False` streams the text as it arrives, without terminal formatting, for pipes and files
+- **`extra_body` in `generate_with_schema()` and `Client`** - Adds server-specific fields to requests for OpenAI-compatible vendors, e.g. chat-template variables or sampling parameters on llama.cpp; rejected for `google:` and `ollama:`
+- **`Client.plamo3translate()`** - Sets up a client for PLaMo 3 Translate on llama.cpp (`--jinja`) or vLLM, with target language, source language, context, glossary and plain/polite style; earlier calls are sent as translation history
+- **`llm7shi translate`** - Translates text, files or stdin (`-f -`) with PLaMo 3 Translate paragraph by paragraph, keeping code blocks; the source language is detected and the target defaults to Japanese, with a tab-separated glossary file and plain text output when redirected
 
 ### Changed
 - **Stop warnings** - Repetition and max-length warnings go to the output stream's `error()` hook when it has one, like retry messages (`ConsoleStream` prints the interrupted line first)

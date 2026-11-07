@@ -149,6 +149,14 @@ Works with every provider (needs a model with tool support).
 uv run examples/tools.py [-m MODEL] [--completions]
 ```
 
+### [plamo3translate.py](plamo3translate.py) - PLaMo 3 Translate on llama.cpp
+Translates paragraphs with PLaMo 3 Translate served by `llama-server --jinja`, using `Client.plamo3translate()` to pass the target language, context and a glossary as chat-template variables. The client's history is sent as the model's translation history, so each paragraph follows the earlier wording.
+
+```bash
+uv run examples/plamo3translate.py  # defaults to llama.cpp:, http://localhost:8080/v1
+OPENAI_BASE_URL=http://192.168.x.y:8000/v1 uv run examples/plamo3translate.py
+```
+
 ### [openrouter.py](openrouter.py) - OpenRouter Reasoning Control
 Demonstrates how `include_thoughts` controls the reasoning behavior of thinking-capable models via OpenRouter, using a free tier model.
 

@@ -12,8 +12,8 @@ from ..terminal import render_file
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
 
-    # "usage", "models" and "chat" own their argparse CLIs (see usage.py etc.); forward
-    # to them rather than redefining their parsers here. Imported on demand so that
+    # "usage", "models", "chat" and "translate" own their argparse CLIs (see usage.py
+    # etc.); forward to them rather than redefining their parsers here. Imported on demand so that
     # `python -m llm7shi.cli.usage` does not find itself already in sys.modules
     # (runpy's RuntimeWarning).
     if argv and argv[0] == "usage":
@@ -25,6 +25,9 @@ def main(argv=None):
     if argv and argv[0] == "chat":
         from .chat import main as chat_main
         return chat_main(argv[1:], prog="llm7shi chat")
+    if argv and argv[0] == "translate":
+        from .translate import main as translate_main
+        return translate_main(argv[1:], prog="llm7shi translate")
 
     parser = argparse.ArgumentParser(
         prog="llm7shi",
@@ -60,6 +63,11 @@ def main(argv=None):
     sub.add_parser(
         "chat",
         help="Chat interactively with a model; run 'llm7shi chat -h' for its options",
+        add_help=False,  # never reached: dispatched above like "usage"
+    )
+    sub.add_parser(
+        "translate",
+        help="Translate text with PLaMo 3 Translate; run 'llm7shi translate -h' for its options",
         add_help=False,  # never reached: dispatched above like "usage"
     )
 

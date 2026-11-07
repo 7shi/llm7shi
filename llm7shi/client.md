@@ -31,6 +31,11 @@ The `show_usage` flag (off by default, so existing output is unchanged) prints e
 
 **Solution**: Grouped chat history management, system prompt assembly, and the quality retry loop into the `Client` class, using python's `__call__` syntax for the primary generation entry point. Calling code simply invokes the client object (e.g. `client(prompt)`), which transparently ensures robust execution and history preservation.
 
+### Model-Specific Smart Constructor for PLaMo 3 Translate
+**Problem**: Through the generic `extra_body`, PLaMo 3 Translate needs hand-written template variables and settings that are easy to miss (`temperature=0` from the model card).
+
+**Solution**: `Client.plamo3translate()` sets them up, placed in `Client` rather than `generate_with_schema()` so the low-level path stays generic and conveniences stay in this layer (see "Schema Descriptions Not Reaching the Model").
+
 ### Tool Calls Without History
 **Problem**: With `keep_history=False` there is no history to carry a tool loop; raising when a response returns calls would waste that generation, and rejecting `tools` at construction would also forbid single requests whose calls serve as a structured decision.
 

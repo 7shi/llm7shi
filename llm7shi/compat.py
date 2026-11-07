@@ -66,6 +66,7 @@ def generate_with_schema(
     check_repetition: bool = True,
     markdown: bool = True,
     tools: Optional[List[ToolSource]] = None,
+    extra_body: Optional[Dict[str, Any]] = None,
 ) -> Response:
     """Generate content using OpenAI, Gemini, or Ollama API.
 
@@ -90,6 +91,12 @@ def generate_with_schema(
             llm7shi.tool.tool_definition). The requested calls come back as
             Response.tool_calls and are never executed here. Not combinable
             with schema
+        extra_body: Extra fields merged into the request body of OpenAI-compatible
+            vendors (openai:, llama.cpp: and OPENAI_COMPATIBLE_VENDORS; not google:
+            or ollama:), e.g. {"chat_template_kwargs": {"target_lang": "en"}} for
+            PLaMo 3 Translate on llama-server --jinja. Fields llm7shi sets itself
+            (reasoning.enabled, chat_template_kwargs.enable_thinking) are merged
+            into the given dicts, taking precedence over the same keys
 
     Returns:
         Response: Response object containing generated text and metadata
@@ -121,6 +128,11 @@ def generate_with_schema(
             else:
                 vendor_prefix = "openai"
 
+    # rejected rather than ignored: a dropped field can change the output without
+    # an error (PLaMo 3 Translate without target_lang falls back to translating into ja)
+    if extra_body is not None and vendor_prefix in ("google", "ollama"):
+        raise ValueError(f"extra_body is not supported for {vendor_prefix}: (OpenAI-compatible vendors only)")
+
     # Pre-configured so users don't have to specify base_url/api_key_env by hand for each request
     if vendor_prefix in OPENAI_COMPATIBLE_VENDORS:
         vendor_config = OPENAI_COMPATIBLE_VENDORS[vendor_prefix]
@@ -138,9 +150,10 @@ def generate_with_schema(
         # Some models (e.g. google/gemma) do not emit reasoning unless
         # enabled is sent explicitly, so set it for both True and False.
         # (distinct from `exclude`, which only hides reasoning tokens while still thinking)
-        extra_body = None
         if vendor_prefix == "openrouter":
-            extra_body = {"reasoning": {"enabled": include_thoughts}}
+            # merged so a caller's other reasoning fields (e.g. effort) survive
+            extra_body = dict(extra_body or {})
+            extra_body["reasoning"] = {**(extra_body.get("reasoning") or {}), "enabled": include_thoughts}
 
         return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, extra_body=extra_body, send_stream_options=vendor_config.get("send_stream_options", True), tools=definitions, markdown=markdown)
 
@@ -156,12 +169,12 @@ def generate_with_schema(
         if "@" not in actual_model and "OPENAI_BASE_URL" not in os.environ:
             actual_model = f"{actual_model}@http://localhost:8080/v1"
 
-        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, include_thoughts=include_thoughts, reasoning_effort=reasoning_effort, tools=definitions, markdown=markdown)
+        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, include_thoughts=include_thoughts, reasoning_effort=reasoning_effort, tools=definitions, extra_body=extra_body, markdown=markdown)
 
     elif vendor_prefix == "google":
         return _generate_with_gemini(actual_model, contents, schema, temperature, system_prompt, include_thoughts, thinking_budget, file, show_params, max_length, check_repetition, tools=definitions, markdown=markdown)
     elif vendor_prefix == "openai":
-        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, include_thoughts=include_thoughts, reasoning_effort=reasoning_effort, tools=definitions, markdown=markdown)
+        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, include_thoughts=include_thoughts, reasoning_effort=reasoning_effort, tools=definitions, extra_body=extra_body, markdown=markdown)
     elif vendor_prefix == "ollama":
         return _generate_with_ollama(actual_model, contents, schema, temperature, system_prompt, include_thoughts, file, show_params, max_length, check_repetition, tools=definitions, markdown=markdown)
     else:
@@ -303,8 +316,9 @@ def _generate_with_openai(
     if tools:
         kwargs["tools"] = tools  # flat; openai.generate_content wraps them per API
 
-    # Add OpenRouter-specific reasoning control if provided
-    if extra_body is not None:
+    # empty means nothing to add; openai.generate_content copies before merging
+    # enable_thinking, so the caller's dicts (e.g. Client's, reused across calls) stay intact
+    if extra_body:
         kwargs["extra_body"] = extra_body
 
     # Convert contents to OpenAI format messages

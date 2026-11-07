@@ -171,6 +171,30 @@ client = Client(model="ollama:", markdown=sys.stdout.isatty())
 
 Stop warnings (repetition, max length) go to the stream's `error()` hook when it has one, like retry messages, so a wrapper can send them to stderr.
 
+### Extra Request Fields
+
+`extra_body` adds fields to the request body of OpenAI-compatible vendors (`openai:`, `llama.cpp:`, `openrouter:`, etc.; not `google:` or `ollama:`), such as server-specific sampling parameters or chat-template variables:
+
+```python
+from llm7shi import Client
+
+client = Client(model="llama.cpp:", extra_body={"top_k": 20, "chat_template_kwargs": {"enable_thinking": False}})
+```
+
+### PLaMo 3 Translate
+
+`Client.plamo3translate()` sets up a client for PLaMo 3 Translate served with its chat template (`llama-server --jinja` or vLLM), passing the options as template variables:
+
+```python
+from llm7shi import Client
+
+client = Client.plamo3translate("en", source_lang="ja")  # model="llama.cpp:" by default
+client("会議は来週の月曜日に変更されました。")
+client("参加者には追ってご連絡します。")  # the previous pair is sent as translation history
+```
+
+`context`, `glossary` and `form` are also accepted, and the variables can be edited between calls through `client.extra_body["chat_template_kwargs"]`. See [examples/plamo3translate.py](examples/plamo3translate.py).
+
 See [llm7shi/README.md](llm7shi/README.md) for comprehensive multi-provider examples including OpenRouter, X.AI, Cerebras, custom endpoints, and message formats.
 
 ## Usage Management
@@ -211,6 +235,13 @@ To pick an OpenRouter model, list them sorted by ID (`--free` keeps only `:free`
 ```bash
 llm7shi models openrouter --free
 llm7shi chat openrouter:google/gemma-4-31b-it:free
+```
+
+To translate with PLaMo 3 Translate on a llama-server (`--jinja`; `OPENAI_BASE_URL` or `-m` for another host), paragraph by paragraph with the previous pairs as history. The source language is detected and the target defaults to Japanese (`-t` to change it); output is plain text when redirected:
+
+```bash
+llm7shi translate "La réunion a été reportée à lundi prochain."
+llm7shi translate -t en -f README_ja.md -g glossary.tsv > README.md   # glossary: source<TAB>target per line
 ```
 
 Inside a project that depends on llm7shi, `uv run llm7shi usage ...` does the same. Run `llm7shi --help` for the other subcommands. For the design rationale, see [llm7shi/usage.md](llm7shi/usage.md).

@@ -205,6 +205,19 @@ Key topics:
 - Automatic loop helper deferred until a `bash` tool experiment in `llm7shi chat`
 - Real-API results: Gemini's required thought signatures, optional Responses reasoning replay, streamed call shapes, and `examples/tools.py` on six providers
 
+### [20261107-plamo3translate.md](20261107-plamo3translate.md) - PLaMo 3 Translate on llama.cpp
+How PLaMo 3 Translate was brought in through `llama-server --jinja`, leading to a generic `extra_body` parameter, the `Client.plamo3translate()` smart constructor and the `llm7shi translate` command.
+
+Key topics:
+- Translation options as chat-template variables (`chat_template_kwargs`) rather than prompt text, and why Chat Completions was chosen over raw PFML3 prompts
+- Real-server findings: no stop sequences needed, Japanese as the default target from any source language, system messages skipped, message-shape validation
+- `extra_body` replacing a dedicated `chat_template_kwargs` parameter before release
+- Merging with `reasoning.enabled` and `enable_thinking`, and rejecting `google:`/`ollama:` as an exception to ignoring unsupported parameters
+- `Client.extra_body` edited between calls, and why `copy()` deep-copies it
+- A classmethod constructor rather than a subclass, since `Client`'s history already matches the translation-history format
+- `llm7shi translate`: paragraphs and verbatim code blocks, trimmed history, auto→ja by default like the constructor, per-paragraph glossary, streaming with `markdown=False` and warnings on stderr when piped, a runaway guard instead of retries
+- Out of scope: Completions API, history trimming in `Client`, Ollama
+
 ## Document Naming Convention
 
 Documents follow the format: `YYYYMMDD-topic-name.md`

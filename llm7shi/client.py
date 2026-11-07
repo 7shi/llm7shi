@@ -1,3 +1,4 @@
+import copy
 import json
 import sys
 from typing import List, Dict, Optional, Any, Union, Type
@@ -33,6 +34,7 @@ class Client:
         add_json_descriptions: bool = False,
         show_usage: bool = False,
         tools: Optional[List[ToolSource]] = None,
+        extra_body: Optional[Dict[str, Any]] = None,
     ):
         self.model = model
         self.include_thoughts = include_thoughts
@@ -57,10 +59,69 @@ class Client:
         self.show_usage = show_usage
         # definitions only: Client never runs a tool, the caller does (see add_tool_result)
         self.tools = tools
+        # session-wide like tools; change the attribute between calls for a per-call
+        # value (e.g. a glossary that differs per paragraph)
+        self.extra_body = extra_body
         self.history: List[Dict[str, Any]] = []
         # every attempt's usage, including quality retries the caller never sees
         # as a Response, so sum(client.usages) is what the run actually consumed
         self.usages: List[Usage] = []
+
+    # a classmethod, not a subclass: the call loop is unchanged, and the user/assistant
+    # history already has the source/translation pairs the model reads as history
+    @classmethod
+    def plamo3translate(
+        cls,
+        target_lang: str = "ja",
+        *,
+        model: str = "llama.cpp:",
+        source_lang: Optional[str] = None,
+        context: Optional[str] = None,
+        glossary: Optional[List[Dict[str, str]]] = None,
+        form: Optional[str] = None,
+        temperature: Optional[float] = 0,
+        **kwargs,
+    ) -> 'Client':
+        """Create a Client for PLaMo 3 Translate served with a chat template
+        (llama-server --jinja, vLLM).
+
+        The options are chat-template variables, sent as
+        extra_body.chat_template_kwargs and kept in
+        `client.extra_body["chat_template_kwargs"]`, which can be edited between
+        calls (e.g. a glossary per paragraph). Each call translates one prompt
+        string; the history of earlier calls is sent as translation history, so
+        use keep_history=False for independent texts.
+
+        Args:
+            target_lang: Target language code; "ja" by default, matching the
+                template's own default, so any non-Japanese source is
+                translated into Japanese (a source already in the target
+                language comes back as it is)
+            model: Model with vendor prefix (llama.cpp: or openai:)
+            source_lang: Source language code; detected by the model when
+                omitted, so the default direction holds for any non-Japanese source
+            context: Reference text or situation for interpreting the source
+            glossary: [{"source": term, "target": translation}, ...]
+            form: "plain" or "polite" (only with target_lang="ja")
+            temperature: 0 by default, as in the model card
+            **kwargs: Other Client arguments (keep_history, file, ...)
+        """
+        variables = {
+            "target_lang": target_lang,
+            "source_lang": source_lang,
+            "context": context,
+            "glossary": glossary,
+            "form": form,
+        }
+        # omitted rather than sent as null: the template treats an undefined
+        # variable as unset (e.g. source_lang left to detection)
+        variables = {k: v for k, v in variables.items() if v is not None}
+        return cls(
+            model=model,
+            temperature=temperature,
+            extra_body={"chat_template_kwargs": variables},
+            **kwargs,
+        )
 
     def copy(self) -> 'Client':
         """Create a copy of the Client with the same config and history."""
@@ -79,6 +140,9 @@ class Client:
             add_json_descriptions=self.add_json_descriptions,
             show_usage=self.show_usage,
             tools=self.tools,
+            # deep: it is nested and edited in place between calls, which on a
+            # shallow copy would leak into the original
+            extra_body=copy.deepcopy(self.extra_body),
         )
         new_client.history = self.history.copy()
         # usages not copied: each client counts only its own calls, so summing
@@ -231,6 +295,7 @@ class Client:
                 markdown=self.markdown,
                 file=self.file,
                 tools=tools,
+                extra_body=self.extra_body,
             )
             if resp.usage:
                 self.usages.append(resp.usage)

@@ -60,6 +60,11 @@ As the library evolved, we realized that different LLM providers have significan
 
 **Solution**: An optional `send_stream_options` key in `OPENAI_COMPATIBLE_VENDORS`, set to `False` only for `sarashina`, passed down to `openai.py`. Sarashina still reports usage in the final `choices=[]` chunk, so nothing is lost. Dropping the field for every vendor would cost usage on OpenAI/OpenRouter, and retrying without it after a 400 would add a failed request per call while guessing the cause from the error text. The `include_thoughts`/`reasoning_effort` mappings stay off this vendor path, which matters here too: Sarashina would reject `chat_template_kwargs` and `reasoning_effort` the same way.
 
+### `extra_body` for OpenAI-Compatible Vendors
+**Problem**: OpenAI-compatible servers take fields the OpenAI API does not define (chat-template variables, `top_k`, OpenRouter's `provider`), but only the low-level `openai.generate_content()` could send them. A parameter for chat-template variables alone was considered, but the SDK sends `extra_body` to every Chat Completions vendor, so singling out one field would leave the others unreachable.
+
+**Solution**: `generate_with_schema()` takes `extra_body` and merges into it the fields llm7shi sets itself (`reasoning.enabled` here, `chat_template_kwargs.enable_thinking` in `openai.py`), letting them win on a clash since they come from the explicit `include_thoughts`. Rejecting it for `google:`/`ollama:` is an exception to "Feature Parity vs Specificity"; the reason is at the check.
+
 ### OpenRouter Reasoning Control (Historical)
 **Problem**: An earlier version sent `reasoning.enabled=False` only when opting out, leaving `include_thoughts=True` to rely on each model's default — which broke for models that do not reason unless asked (e.g. `google/gemma`), so their thinking process never appeared despite `include_thoughts=True`.
 

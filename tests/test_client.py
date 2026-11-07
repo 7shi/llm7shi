@@ -192,6 +192,7 @@ def test_client_call_parameter_propagation(mock_generate):
         markdown=True,
         file=ANY,
         tools=None,
+        extra_body=None,
     )
 
 @patch("llm7shi.client.generate_with_schema")
@@ -265,3 +266,41 @@ def test_client_xml_serialization_roundtrip():
         {"role": "assistant", "content": "Hi! ]]>\n"}
     ]
     assert new_client.history == expected
+
+@patch("llm7shi.client.generate_with_schema")
+def test_client_extra_body(mock_generate):
+    mock_generate.return_value = Response(text="Hello.", repetition=False, max_length=None)
+    body = {"chat_template_kwargs": {"target_lang": "en"}}
+    client = Client(model="llama.cpp:plamo", extra_body=body)
+
+    client(prompt="こんにちは。")
+    assert mock_generate.call_args.kwargs["extra_body"] == body
+    assert Client().extra_body is None
+
+    # copy() is deep: editing the copy's nested dict leaves the original alone
+    copied = client.copy()
+    copied.extra_body["chat_template_kwargs"]["target_lang"] = "fr"
+    assert client.extra_body == {"chat_template_kwargs": {"target_lang": "en"}}
+
+    # edits between calls apply to the next call
+    client.extra_body["chat_template_kwargs"]["glossary"] = [{"source": "a", "target": "b"}]
+    client(prompt="さようなら。")
+    assert mock_generate.call_args.kwargs["extra_body"]["chat_template_kwargs"]["glossary"] == [{"source": "a", "target": "b"}]
+
+def test_client_plamo3translate():
+    # en->ja by default, as the template's own default; source left to detection
+    assert Client.plamo3translate().extra_body == {"chat_template_kwargs": {"target_lang": "ja"}}
+
+    client = Client.plamo3translate("en", source_lang="ja", glossary=[{"source": "a", "target": "b"}],
+                                    keep_history=False)
+    assert client.model == "llama.cpp:"
+    assert client.temperature == 0
+    assert client.keep_history is False
+    # unset options are omitted, not sent as null, so the template's defaults apply
+    assert client.extra_body == {"chat_template_kwargs": {
+        "target_lang": "en", "source_lang": "ja", "glossary": [{"source": "a", "target": "b"}]}}
+
+    client = Client.plamo3translate("ja", model="openai:m@http://localhost:8000/v1", form="polite", temperature=None)
+    assert client.model == "openai:m@http://localhost:8000/v1"
+    assert client.temperature is None
+    assert client.extra_body == {"chat_template_kwargs": {"target_lang": "ja", "form": "polite"}}
