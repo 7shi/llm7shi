@@ -244,6 +244,13 @@ llm7shi translate "La réunion a été reportée à lundi prochain."
 llm7shi translate -t en -f README_ja.md -g glossary.tsv > README.md   # glossary: source<TAB>target per line
 ```
 
+To read page images with GLM-OCR on Ollama (`ollama pull glm-ocr`), `ocr` writes `NNN.txt` for each `NNN.png` (beside the image, or in `-o DIR`). Pages already written are skipped; pages that run away (repeat themselves) are stopped, written as they stood and listed at the end, and `--check` lists the written files that show a runaway:
+
+```bash
+llm7shi ocr scans/*.png -o text
+llm7shi ocr --check -o text
+```
+
 Inside a project that depends on llm7shi, `uv run llm7shi usage ...` does the same. Run `llm7shi --help` for the other subcommands. For the design rationale, see [llm7shi/usage.md](llm7shi/usage.md).
 
 ## Important Notes
