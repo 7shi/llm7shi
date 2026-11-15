@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-11-16
+
 ### Added
 - **`llm7shi ocr`** - Reads page images with GLM-OCR on Ollama (or another model with `-m`/`-p`), writing a text file per image and skipping those already written; pages that run away are stopped, written and listed, and `--check` lists the written files that show a runaway
 
