@@ -218,6 +218,19 @@ Key topics:
 - `llm7shi translate`: paragraphs and verbatim code blocks, trimmed history, auto→ja by default like the constructor, per-paragraph glossary, streaming with `markdown=False` and warnings on stderr when piped, a runaway guard instead of retries
 - Out of scope: Completions API, history trimming in `Client`, Ollama
 
+### [20261116-repeat-limit.md](20261116-repeat-limit.md) - Ollama's Token Repeat Limit
+How Ollama's fixed token repeat limit ended `llm7shi ocr` runs, how llm7shi now treats it as a repetition stop, and why GLM-OCR's runaway on dot leaders is accepted.
+
+Key topics:
+- The limit in `llm/llama_server.go`: more than 100 identical tokens (white space trimmed), not configurable
+- Before 0.34.1: a limit of 30 and a silent end with no error and no `done` chunk, relevant to projects pinned to 0.30.6
+- `ResponseError` with `status_code` `-1`, told apart only by its message
+- The page image showing a real runaway (about 20 dots on the page, 102 in the output), not a wrong stop
+- `make_stream()` and `StreamProcessor.stop_for_repetition()` keeping the text so far as `Response.repetition`
+- The "regenerating" warning dropped after the last attempt
+- Prompt experiments: free-form instructions and `Table Recognition:` leaving GLM-OCR's output unchanged
+- Approaches not pursued: a patched Ollama, `repeat_penalty`, splitting or cleaning the image, another model
+
 ## Document Naming Convention
 
 Documents follow the format: `YYYYMMDD-topic-name.md`
