@@ -10,6 +10,9 @@ change here (see docs/20260915-token-usage.md).
 
 from unittest.mock import MagicMock
 
+import ollama
+import pytest
+
 from llm7shi.ollama import OllamaStreamGenerator
 
 
@@ -59,3 +62,31 @@ class TestExtractUsage:
             "prompt_eval_duration": 6,
             "eval_duration": 78,
         }
+
+
+class TestServerRepetition:
+    """Newer Ollama servers abort a repeating stream with a ResponseError; it is
+    reported as a repetition stop with the text so far, not raised."""
+
+    def make_gen(self, error):
+        def chat(**kwargs):
+            yield MagicMock(message=MagicMock(thinking=None, content="abc "), done=False)
+            raise error
+
+        client = MagicMock()
+        client.chat.side_effect = chat
+        return OllamaStreamGenerator(
+            model="glm-ocr", config={}, contents=[], file=None,
+            client=client, messages=[],
+        )
+
+    def test_repeat_limit_keeps_text(self):
+        error = ollama.ResponseError("prediction aborted, token repeat limit reached", -1)
+        resp = self.make_gen(error).generate()
+        assert resp.text == "abc "
+        assert resp.repetition
+
+    def test_other_errors_raise(self):
+        error = ollama.ResponseError("model not found", 404)
+        with pytest.raises(ollama.ResponseError):
+            self.make_gen(error).generate()

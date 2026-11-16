@@ -214,6 +214,21 @@ def test_client_call_quality_retry(mock_generate):
         assert mock_error.call_count == 2
 
 @patch("llm7shi.client.generate_with_schema")
+def test_client_last_attempt_warning_does_not_say_regenerating(mock_generate):
+    # after the last attempt nothing is regenerated, so the warning must not claim it is
+    mock_generate.return_value = Response(text="repeat repeat", repetition=True, max_length=None)
+    with patch("llm7shi.client.error") as mock_error:
+        Client(model="dummy-model", retries=1)(prompt="Start")
+    mock_error.assert_called_once_with("Client: attempt 1/1 hit repetition", file=ANY)
+
+    with patch("llm7shi.client.error") as mock_error:
+        Client(model="dummy-model", retries=2)(prompt="Start")
+    assert [c.args[0] for c in mock_error.call_args_list] == [
+        "Client: attempt 1/2 hit repetition; regenerating",
+        "Client: attempt 2/2 hit repetition",
+    ]
+
+@patch("llm7shi.client.generate_with_schema")
 def test_client_usages_include_retries(mock_generate):
     # Retried attempts consumed tokens too, so they must count toward the total
     # even though the caller only ever sees the final Response

@@ -22,12 +22,31 @@ class OllamaStreamGenerator(StreamGenerator):
         self.messages = messages
 
     def make_stream(self):
-        return self.client.chat(
+        self.server_repetition = None
+        stream = self.client.chat(
             model=self.model,
             messages=self.messages,
             stream=True,
             **self.config
         )
+
+        def guarded():
+            try:
+                yield from stream
+            except ollama.ResponseError as e:
+                # newer Ollama servers abort a stream that repeats itself with this error;
+                # it is the same stop as our own repetition check, so the text so far is
+                # kept and reported, not lost to an exception
+                if "token repeat limit" not in str(e):
+                    raise
+                self.server_repetition = str(e)
+
+        return guarded()
+
+    def finalize_stream(self, processor) -> None:
+        if self.server_repetition:
+            processor.stop_for_repetition(
+                f"Repetition detected by the server, generation stopped ({self.server_repetition})")
 
     def process_chunk(self, chunk, processor) -> bool:
         # Handle thinking content (same 🤔/💡 display convention as gemini.py)

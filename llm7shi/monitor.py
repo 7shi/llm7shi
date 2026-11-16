@@ -437,6 +437,13 @@ class StreamProcessor:
             print(flush=True, file=self.file)
             self._last_char = "\n"
 
+    def stop_for_repetition(self, message: str) -> None:
+        """Record a repetition found outside the monitors (e.g. by the server), so the
+        response reports it like one found here."""
+        self._answer_monitor.repetition_detected = True
+        if self.file:
+            self._answer_monitor._warn(message, self.file)
+
     @property
     def repetition_detected(self) -> bool:
         return (

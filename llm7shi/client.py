@@ -306,9 +306,10 @@ class Client:
             if reason is None:
                 break
 
-            # Print warnings
+            # Print warnings; after the last attempt nothing is regenerated
+            suffix = "; regenerating" if attempt < self.retries else ""
             error(
-                f"Client: attempt {attempt}/{self.retries} hit {reason}; regenerating",
+                f"Client: attempt {attempt}/{self.retries} hit {reason}{suffix}",
                 file=self.file
             )
 
