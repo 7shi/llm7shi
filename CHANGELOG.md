@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.1] - 2026-11-16
+
 ### Fixed
 - **Ollama repetition abort** - When a newer Ollama server stops a repeating stream itself ("token repeat limit reached"), the text so far is now returned as a repetition stop instead of raising an error; `llm7shi ocr` writes and lists such a page instead of ending the run
 - **Client retry warning** - The warning after the last attempt no longer says "regenerating", since nothing is regenerated
