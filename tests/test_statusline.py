@@ -6,9 +6,11 @@ from io import StringIO
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
 from rich.console import Console
 from rich.progress import TextColumn
 
+import llm7shi.statusline
 from llm7shi.statusline import (
     ElapsedColumn, MofNColumn, ProcessElapsedColumn, ProgressContext, SeparatorColumn,
     StatusLine,
@@ -91,6 +93,12 @@ class TestStatusLine:
 
 
 class TestSubclassCustomization:
+    @pytest.fixture(autouse=True)
+    def fresh_process_start(self, monkeypatch):
+        # the process clock starts at import, i.e. at collection; tests that expect
+        # "0:00" would fail once the tests before them take a second or more
+        monkeypatch.setattr(llm7shi.statusline, "_PROCESS_START", time.monotonic())
+
     def test_columns_override_adds_extra_column(self):
         # The extension point downstream projects use: add a column without
         # reimplementing __init__ or importing private names

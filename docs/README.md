@@ -231,6 +231,16 @@ Key topics:
 - Prompt experiments: free-form instructions and `Table Recognition:` leaving GLM-OCR's output unchanged
 - Approaches not pursued: a patched Ollama, `repeat_penalty`, splitting or cleaning the image, another model
 
+### [20261126-chatgpt-plan.md](20261126-chatgpt-plan.md) - ChatGPT Plan Usage (`chatgpt:`)
+How Sign in with ChatGPT was re-implemented from the codex-oauth sample, which documented rules it follows, and why credentials are a keyring-held key plus an encrypted file.
+
+Key topics:
+- Rules carried over from codex-oauth's `SPEC.md` (registration, ID-token checks, refresh, sign-out, inference limits)
+- Browser login on a `127.0.0.1` listener as in codex-oauth 0.0.1, with a port fallback; `--url` for the paste flow
+- Windows Credential Manager's 2,560-byte UTF-16 limit against a 2,106-character access token
+- The Codex CLI's key-in-keyring, encrypted-file design applied on every OS; host ID, client ID and issuer the only plain-text fields
+- `ChatGPTStreamGenerator`: 401 refresh-and-retry, `response.completed` as the only success, no retry on the 429 usage limit
+
 ## Document Naming Convention
 
 Documents follow the format: `YYYYMMDD-topic-name.md`

@@ -266,12 +266,16 @@ class OpenAIResponsesStreamGenerator(StreamGenerator):
         self.input_items = input_items
 
     def make_stream(self):
+        # omitted rather than sent as null when there is no system prompt: the SDK
+        # serializes an explicit None, and not every route is known to accept null
+        # (ChatGPT plan usage is documented only with a string)
+        optional = {"instructions": self.instructions} if self.instructions is not None else {}
         return self.client.responses.create(
             model=self.model,
-            instructions=self.instructions,
             input=self.input_items,
             store=False,  # this library is stateless: no need for OpenAI to retain the response server-side
             stream=True,
+            **optional,
             **self.config,
         )
 
@@ -316,6 +320,36 @@ class OpenAIResponsesStreamGenerator(StreamGenerator):
         return _handle_openai_error(e)
 
 
+def _responses_kwargs(model: str, kwargs: Dict[str, Any], include_thoughts: bool,
+                      reasoning_effort: Optional[str]) -> Dict[str, Any]:
+    """Translate generate_content's Chat-Completions-style kwargs into responses.create() params.
+
+    Shared by the openai: and chatgpt: branches so both translate response_format,
+    tools and reasoning the same way.
+    """
+    responses_kwargs = dict(kwargs)
+    if "response_format" in responses_kwargs:
+        responses_kwargs["text"] = _response_format_to_text_format(responses_kwargs.pop("response_format"))
+    if responses_kwargs.get("tools"):
+        # strict is a required field here; True would force every property required,
+        # which conflicts with ordinary functions that have defaulted parameters
+        responses_kwargs["tools"] = [{"type": "function", **d, "strict": False} for d in responses_kwargs["tools"]]
+    # include_thoughts=False must stop the thinking itself, as it does on the
+    # other providers; omitting `reasoning` would leave the model's own default
+    # effort in place, so effort "none" is sent instead (without a summary).
+    if not NON_REASONING_MODEL_RE.match(model):
+        if include_thoughts:
+            responses_kwargs["reasoning"] = {"effort": reasoning_effort or "medium", "summary": "auto"}
+        else:
+            responses_kwargs["reasoning"] = {"effort": reasoning_effort or "none"}
+        if responses_kwargs.get("tools"):
+            # under store=False, reasoning carries over to the next round of a tool
+            # loop only if its encrypted content is returned and replayed; only with
+            # tools, since it adds about 1.7 KB per round and helps quality only
+            responses_kwargs["include"] = ["reasoning.encrypted_content"]
+    return responses_kwargs
+
+
 def generate_content(
     messages: List[Dict[str, Any]],
     model: str = "",
@@ -328,6 +362,7 @@ def generate_content(
     include_thoughts: bool = True,  # Responses API: False disables thinking via reasoning.effort "none" and skips the summary; Chat Completions: False disables thinking via extra_body.chat_template_kwargs.enable_thinking
     reasoning_effort: str = None,  # Responses API: "none"/"minimal"/"low"/"medium"/"high"/"xhigh"/"max" (default: "medium", or "none" with include_thoughts=False); Chat Completions: forwarded as-is via the top-level reasoning_effort param (server-dependent, e.g. llama.cpp/vLLM)
     send_stream_options: bool = True,  # Chat Completions: False omits stream_options for servers that reject it
+    chatgpt: bool = False,  # bill the ChatGPT plan via Sign in with ChatGPT (chatgpt.py) instead of an API key
     **kwargs
 ) -> Response:
     """Generate with OpenAI API with streaming and monitoring."""
@@ -335,6 +370,27 @@ def generate_content(
     # Use default model if not provided
     if not model:
         model = DEFAULT_MODEL
+
+    if chatgpt:
+        # always the Responses API at api.openai.com, whatever OPENAI_BASE_URL or
+        # USE_COMPLETIONS say: plan usage is offered on no other route
+        from .chatgpt import AuthManager, ChatGPTStreamGenerator
+        auth = AuthManager()
+        auth.ensure_valid()  # fail before anything streams
+        instructions, input_items = _messages_to_responses_input(messages)
+        generator = ChatGPTStreamGenerator(
+            model=model,
+            config=_responses_kwargs(model, kwargs, include_thoughts, reasoning_effort),
+            contents=messages,
+            file=file,
+            max_length=max_length,
+            check_repetition=check_repetition,
+            markdown=markdown,
+            instructions=instructions,
+            input_items=input_items,
+            auth=auth,
+        )
+        return generator.generate()
 
     # llama-server ignores the model name and serves one model at a time, so
     # "llama.cpp/gpt-oss" is repurposed as a client-side marker to select this template's
@@ -376,31 +432,9 @@ def generate_content(
     # since they don't implement Responses.
     if not USE_COMPLETIONS and effective_base_url is None:
         instructions, input_items = _messages_to_responses_input(messages)
-
-        responses_kwargs = dict(kwargs)
-        if "response_format" in responses_kwargs:
-            responses_kwargs["text"] = _response_format_to_text_format(responses_kwargs.pop("response_format"))
-        if responses_kwargs.get("tools"):
-            # strict is a required field here; True would force every property required,
-            # which conflicts with ordinary functions that have defaulted parameters
-            responses_kwargs["tools"] = [{"type": "function", **d, "strict": False} for d in responses_kwargs["tools"]]
-        # include_thoughts=False must stop the thinking itself, as it does on the
-        # other providers; omitting `reasoning` would leave the model's own default
-        # effort in place, so effort "none" is sent instead (without a summary).
-        if not NON_REASONING_MODEL_RE.match(model):
-            if include_thoughts:
-                responses_kwargs["reasoning"] = {"effort": reasoning_effort or "medium", "summary": "auto"}
-            else:
-                responses_kwargs["reasoning"] = {"effort": reasoning_effort or "none"}
-            if responses_kwargs.get("tools"):
-                # under store=False, reasoning carries over to the next round of a tool
-                # loop only if its encrypted content is returned and replayed; only with
-                # tools, since it adds about 1.7 KB per round and helps quality only
-                responses_kwargs["include"] = ["reasoning.encrypted_content"]
-
         generator = OpenAIResponsesStreamGenerator(
             model=model,
-            config=responses_kwargs,
+            config=_responses_kwargs(model, kwargs, include_thoughts, reasoning_effort),
             contents=messages,
             file=file,
             max_length=max_length,

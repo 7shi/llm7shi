@@ -17,9 +17,15 @@ dependencies = [
 statusline = [
     "rich>=15.0.0",
 ]
+chatgpt = [
+    "keyring>=25.7.0",
+    "pyjwt[crypto]>=2.10.1",
+]
 
 [dependency-groups]
 dev = [
+    "keyring>=25.7.0",
+    "pyjwt[crypto]>=2.10.1",
     "pytest>=9.1.1",
     "rich>=15.0.0",
 ]

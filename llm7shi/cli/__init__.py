@@ -12,7 +12,7 @@ from ..terminal import render_file
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
 
-    # "usage", "models", "chat", "translate" and "ocr" own their argparse CLIs (see usage.py
+    # "usage", "models", "chat", "translate", "ocr" and "chatgpt" own their argparse CLIs (see usage.py
     # etc.); forward to them rather than redefining their parsers here. Imported on demand so that
     # `python -m llm7shi.cli.usage` does not find itself already in sys.modules
     # (runpy's RuntimeWarning).
@@ -31,6 +31,9 @@ def main(argv=None):
     if argv and argv[0] == "ocr":
         from .ocr import main as ocr_main
         return ocr_main(argv[1:], prog="llm7shi ocr")
+    if argv and argv[0] == "chatgpt":
+        from .chatgpt import main as chatgpt_main
+        return chatgpt_main(argv[1:], prog="llm7shi chatgpt")
 
     parser = argparse.ArgumentParser(
         prog="llm7shi",
@@ -76,6 +79,11 @@ def main(argv=None):
     sub.add_parser(
         "ocr",
         help="Read page images with GLM-OCR; run 'llm7shi ocr -h' for its options",
+        add_help=False,  # never reached: dispatched above like "usage"
+    )
+    sub.add_parser(
+        "chatgpt",
+        help="Sign in with ChatGPT for chatgpt: models; run 'llm7shi chatgpt -h' for its commands",
         add_help=False,  # never reached: dispatched above like "usage"
     )
 

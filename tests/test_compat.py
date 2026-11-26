@@ -380,6 +380,17 @@ class TestOpenAIResponsesIntegration:
         assert call_kwargs["input"] == [{"role": "user", "content": [{"type": "input_text", "text": "Hello"}]}]
 
     @patch('llm7shi.openai.OpenAI')
+    def test_no_system_prompt_omits_instructions(self, mock_openai_class):
+        """Without a system prompt `instructions` is left out, not sent as null."""
+        mock_client = MagicMock()
+        mock_openai_class.return_value = mock_client
+        mock_client.responses.create.return_value = []
+
+        generate_with_schema(contents=["Hello"], model="openai:gpt-5.1", file=None, show_params=False)
+
+        assert "instructions" not in mock_client.responses.create.call_args[1]
+
+    @patch('llm7shi.openai.OpenAI')
     @patch('llm7shi.compat.contents_to_openai_messages')
     @patch('llm7shi.compat.add_additional_properties_false')
     @patch('llm7shi.compat.inline_defs')

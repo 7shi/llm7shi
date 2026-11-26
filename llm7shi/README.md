@@ -77,7 +77,7 @@ Helper functions for parameter display, message formatting, and schema transform
 - `inline_defs()` - Inline $defs references in JSON schemas
 - `extract_descriptions()` - Extract property descriptions for prompt enhancement
 - `create_json_descriptions_prompt()` - Generate enhanced prompts with schema field descriptions
-- `locked()` - Context manager holding an exclusive `flock` on a file, with retry-with-timeout; used by [usage.py](usage.py) to serialize concurrent readers/writers of `usage.jsonl`
+- `locked()` - Context manager holding an exclusive lock on a file (`flock`, or `msvcrt.locking` on Windows), with retry-with-timeout; used by [usage.py](usage.py) to serialize concurrent readers/writers of `usage.jsonl`
 
 ### [openai.py](openai.py) - OpenAI API Client
 Direct OpenAI API wrapper with streaming support and monitoring capabilities.
@@ -99,6 +99,18 @@ Direct OpenAI API wrapper with streaming support and monitoring capabilities.
 ```python
 from llm7shi.openai import generate_content
 ```
+
+### [chatgpt.py](chatgpt.py) - Sign in with ChatGPT
+Runs Responses API requests on the user's ChatGPT Plus/Pro plan instead of an API key (`chatgpt:` prefix). Needs the `chatgpt` extra (`keyring`, `pyjwt[crypto]`).
+
+**Documentation**: [chatgpt.md](chatgpt.md)
+
+**Key Features**:
+- `login(browser=True, consent=False)` - Browser sign-in on a `127.0.0.1` loopback listener (port 1455, or a free port when busy); `browser=False` reads the pasted redirected URL instead. Registers a client on first use, reauthorizes it afterwards
+- `logout()` - Revokes the refresh token and clears the tokens, keeping the registration
+- `AuthManager` - Loads `$XDG_CONFIG_HOME/llm7shi/chatgpt.json`: host ID, client ID and issuer in plain text, subject, email and tokens Fernet-encrypted with a key in the OS keyring; refreshes the access token under a file lock. Plain-text keyring backends are refused (`CredentialStoreError`)
+- `list_models()`/`default_model()` - The plan's listed models in server order; the default is the last one
+- `ChatGPTStreamGenerator` - `OpenAIResponsesStreamGenerator` plus refresh-and-retry on 401, `response.completed` as the only success, and no retry on the 429 usage limit (`InferenceError` with the documented hint)
 
 ### [ollama.py](ollama.py) - Ollama API Client
 Local Ollama API wrapper with streaming support and thinking process visualization.
@@ -255,7 +267,7 @@ The `llm7shi` command, installed via `pyproject.toml [project.scripts]`. `python
   ```bash
   uv run llm7shi md <markdown-file>
   ```
-- `usage`, `models` and `chat` subcommands - forwarded to their own modules below rather than redefining their parsers here
+- `usage`, `models`, `chat`, `translate`, `ocr` and `chatgpt` subcommands - forwarded to their own modules below rather than redefining their parsers here
 - `--version` prints `__version__`
 
 #### [cli/usage.py](cli/usage.py) - Usage Log Command
@@ -270,7 +282,7 @@ The `llm7shi` command, installed via `pyproject.toml [project.scripts]`. `python
 - `main()` can be pointed at directly as a downstream project's own console script, e.g. `usage = "llm7shi.cli.usage:main"`
 
 #### [cli/models.py](cli/models.py) - Provider Model Listing
-Lists the models a provider offers, to pick a value for the `model` argument. Currently supports OpenRouter, fetched live from its public API (no API key needed).
+Lists the models a provider offers, to pick a value for the `model` argument. Supports OpenRouter, fetched live from its public API (no API key needed), and the ChatGPT plan (after `llm7shi chatgpt login`).
 
 **Documentation**: [cli/models.md](cli/models.md)
 
@@ -279,6 +291,19 @@ Lists the models a provider offers, to pick a value for the `model` argument. Cu
 - `--free` limits the list to IDs ending with `:free` or text-output models whose input and output prices (`IN$/M`, `OUT$/M`) are both 0; a `:free` ID with a nonzero price is listed with a warning on stderr:
   ```bash
   uv run llm7shi models openrouter [--free]
+  ```
+- `chatgpt` prints the plan's model slugs and display names in server order:
+  ```bash
+  uv run llm7shi models chatgpt
+  ```
+
+#### [cli/chatgpt.py](cli/chatgpt.py) - ChatGPT Sign-In
+**Documentation**: [cli/chatgpt.md](cli/chatgpt.md)
+
+**Key Features**:
+- `login [--url] [--consent]`, `logout`, `status` (exits non-zero when the session is unusable):
+  ```bash
+  uv run llm7shi chatgpt login
   ```
 
 #### [cli/chat.py](cli/chat.py) - Interactive Chat
@@ -489,6 +514,12 @@ export SARASHINA_API_KEY="your-sarashina-api-key"
 
 Then use with vendor prefixes: `model="openrouter:"`, `model="groq:llama-3.3-70b"`, `model="grok:grok-4-1"`, `model="cerebras:llama3.1-8b"`, `model="sarashina:sarashina3-mini"`
 
+### ChatGPT Plan
+No API key. Install the `chatgpt` extra, sign in once, then use `model="chatgpt:<slug>"` (see `llm7shi models chatgpt`):
+```bash
+uv run llm7shi chatgpt login
+```
+
 ## Dependencies
 
 - `google-genai` - Google's Gemini API client
@@ -496,5 +527,6 @@ Then use with vendor prefixes: `model="openrouter:"`, `model="groq:llama-3.3-70b
 - `ollama` - Ollama API client (for ollama.py)
 - `pydantic` - Data validation (for schema support)
 - `rich` - Progress display (optional, for statusline.py; install via the `statusline` extra)
+- `keyring`, `pyjwt[crypto]` - OS keyring access, ID-token verification and token encryption (optional, for chatgpt.py; install via the `chatgpt` extra)
 
 See the main project README for installation instructions.

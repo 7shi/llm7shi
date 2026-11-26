@@ -73,12 +73,12 @@ def generate_with_schema(
     Args:
         contents: List of user content strings OR OpenAI message format
         schema: JSON schema for structured output, Pydantic model, or None for plain text
-        model: Model name with optional vendor prefix (e.g., "openai:gpt-4.1-mini", "google:gemini-2.5-flash", "ollama:qwen3:4b", "llama.cpp:my-model" - defaults to http://localhost:8080/v1 unless OPENAI_BASE_URL is set). Defaults to Gemini.
+        model: Model name with optional vendor prefix (e.g., "openai:gpt-4.1-mini", "google:gemini-2.5-flash", "ollama:qwen3:4b", "llama.cpp:my-model" - defaults to http://localhost:8080/v1 unless OPENAI_BASE_URL is set, "chatgpt:<slug>" - your ChatGPT plan after `llm7shi chatgpt login`, last listed model if empty). Defaults to Gemini.
         temperature: Temperature parameter for generation (None = use model default)
         system_prompt: System prompt as string
-        include_thoughts: Whether to include thinking process (Gemini and Ollama; for Gemini, False also sends thinking_budget=0 unless given, except Gemma/Pro models; for OpenRouter, False disables reasoning via reasoning.enabled=False; for openai, False disables reasoning via reasoning.effort="none" (or the given reasoning_effort) without a summary; for llama.cpp, False sends chat_template_kwargs.enable_thinking=False)
+        include_thoughts: Whether to include thinking process (Gemini and Ollama; for Gemini, False also sends thinking_budget=0 unless given, except Gemma/Pro models; for OpenRouter, False disables reasoning via reasoning.enabled=False; for openai and chatgpt, False disables reasoning via reasoning.effort="none" (or the given reasoning_effort) without a summary; for llama.cpp, False sends chat_template_kwargs.enable_thinking=False)
         thinking_budget: Optional thinking budget (Gemini only)
-        reasoning_effort: Optional reasoning effort - "none"/"minimal"/"low"/"medium"/"high"/"xhigh"/"max" (openai, default: "medium", or "none" with include_thoughts=False; llama.cpp, forwarded as the top-level reasoning_effort param, server-dependent range e.g. "low"/"medium"/"xhigh" for Qwen3.8)
+        reasoning_effort: Optional reasoning effort - "none"/"minimal"/"low"/"medium"/"high"/"xhigh"/"max" (openai and chatgpt, default: "medium", or "none" with include_thoughts=False; llama.cpp, forwarded as the top-level reasoning_effort param, server-dependent range e.g. "low"/"medium"/"xhigh" for Qwen3.8)
         file: File to stream output to. Defaults to sys.stdout.
         show_params: Whether to display parameters before generation
         max_length: Maximum length of generated text (default: None, no limit)
@@ -173,6 +173,17 @@ def generate_with_schema(
 
     elif vendor_prefix == "google":
         return _generate_with_gemini(actual_model, contents, schema, temperature, system_prompt, include_thoughts, thinking_budget, file, show_params, max_length, check_repetition, tools=definitions, markdown=markdown)
+    elif vendor_prefix == "chatgpt":
+        # Sign in with ChatGPT: rejected rather than dropped, like extra_body above,
+        # since the plan's Responses route refuses these instead of ignoring them
+        if temperature is not None:
+            raise ValueError("temperature is not supported for chatgpt: (ChatGPT plan usage rejects it)")
+        if "@" in actual_model:
+            raise ValueError("chatgpt: always uses api.openai.com; a @base_url cannot be given")
+        if not actual_model:
+            from .chatgpt import default_model
+            actual_model = default_model()  # slugs vary by account, so no fixed default
+        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, include_thoughts=include_thoughts, reasoning_effort=reasoning_effort, tools=definitions, extra_body=extra_body, markdown=markdown, chatgpt=True)
     elif vendor_prefix == "openai":
         return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, include_thoughts=include_thoughts, reasoning_effort=reasoning_effort, tools=definitions, extra_body=extra_body, markdown=markdown)
     elif vendor_prefix == "ollama":
@@ -271,6 +282,7 @@ def _generate_with_openai(
     reasoning_effort: Optional[str] = None,
     send_stream_options: bool = True,
     tools=None,
+    chatgpt: bool = False,
 ) -> Response:
     """Generate with OpenAI API with streaming."""
     from .openai import DEFAULT_MODEL, generate_content
@@ -340,6 +352,7 @@ def _generate_with_openai(
         include_thoughts=include_thoughts,
         reasoning_effort=reasoning_effort,
         send_stream_options=send_stream_options,
+        chatgpt=chatgpt,
         **kwargs
     )
 

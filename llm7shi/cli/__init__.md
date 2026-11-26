@@ -5,7 +5,8 @@
 The library needs a small command-line surface: eyeballing terminal formatting
 (`md`), inspecting the shared usage log (`usage`), picking a model
 (`models`), trying one interactively (`chat`), translating text with
-PLaMo 3 Translate (`translate`), and reading page images with GLM-OCR (`ocr`).
+PLaMo 3 Translate (`translate`), reading page images with GLM-OCR (`ocr`),
+and signing in with ChatGPT for plan usage (`chatgpt`).
 
 ### A Separate `cli` Package
 **Problem**: CLI code was spread across library modules (`__main__.py`, the
@@ -34,7 +35,7 @@ script pointing at this `main()` would have to strip a leading `"usage"` off
 **Solution**: Each subcommand module owns a complete `main(argv, prog)`, and
 this module forwards `argv[1:]` to it before the top-level parser runs, passing
 `prog` so help shows `llm7shi usage` rather than a bare script name. `models`,
-`chat`, `translate` and `ocr` are forwarded the same way, so their options are defined only in
+`chat`, `translate`, `ocr` and `chatgpt` are forwarded the same way, so their options are defined only in
 their own modules. The forwarded modules are imported on demand rather than at
 package import, so running one with `python -m llm7shi.cli.usage` does not hit
 runpy's "found in sys.modules" warning.

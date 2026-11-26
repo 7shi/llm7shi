@@ -18,6 +18,11 @@ Unit tests for the OpenAI API wrapper in `llm7shi/openai.py`.
 
 **Key Features**: Retry-After extraction from 429 errors, usage extraction for both the Chat Completions (`choices=[]` extra chunk) and Responses (`response.completed` event) transports, skipping the empty-choices usage chunk in `process_chunk()`.
 
+#### [test_chatgpt.py](test_chatgpt.py) - Sign in with ChatGPT Tests
+Unit tests for `llm7shi/chatgpt.py` and the `chatgpt:` route, with the token endpoint, discovery, JWKS and Responses API mocked and an in-memory keyring.
+
+**Key Features**: Nothing secret or personal in the credential file and only the key in the keyring, plain-text keyring refused, a lost key requiring login while keeping the registration, registration and reauthorization parameters, browser login through the loopback listener (including the free-port fallback), pasted-URL validation, state/client/account mismatches, consent, refresh rotation and terminal errors, revocation, ID-token checks, and inference rules (`store`/`stream`/`instructions`, last model by default, `OPENAI_BASE_URL` ignored, `temperature` rejected, 401 refresh-and-retry, missing `response.completed`, `response.failed`, no retry on the 429 usage limit).
+
 #### [test_ollama.py](test_ollama.py) - Ollama API Module Tests
 Unit tests for usage extraction in `llm7shi/ollama.py`.
 
@@ -26,7 +31,7 @@ Unit tests for usage extraction in `llm7shi/ollama.py`.
 #### [test_utils.py](test_utils.py) - Utility Functions Tests
 Unit tests for helper functions in `llm7shi/utils.py`.
 
-**Key Features**: Parameter display, OpenAI message conversion, `locked()`'s read/write round trip, lock release on exit, and `TimeoutError` when another file descriptor already holds the lock.
+**Key Features**: Parameter display, OpenAI message conversion, `locked()`'s read/write round trip, lock release on exit, `TimeoutError` when another handle already holds the lock, the content staying readable while locked (Windows locks are mandatory), and four processes appending without interleaving.
 
 #### [test_utils_schema.py](test_utils_schema.py) - Schema Processing Tests
 Unit tests for schema transformation functions in `llm7shi/utils.py`.

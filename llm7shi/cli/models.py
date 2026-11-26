@@ -142,7 +142,28 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     )
     openrouter.add_argument("--free", action="store_true", help="Only show models whose ID ends with ':free', or text-output models whose input and output prices are both 0")
 
+    sub.add_parser(
+        "chatgpt",
+        help="List the models your ChatGPT plan offers (after 'llm7shi chatgpt login')",
+        description="List the models your ChatGPT plan offers, in server order; pass the "
+                    "slug as chatgpt:<slug>. Requires 'llm7shi chatgpt login'.",
+    )
+
     args = parser.parse_args(argv)
+
+    if args.provider == "chatgpt":
+        # the same filtered, server-ordered list that picks the default for an empty
+        # "chatgpt:" model, so what is listed is what a request can use; the slugs
+        # depend on the signed-in account, hence no static table
+        try:
+            from .. import chatgpt
+            models = chatgpt.list_models()
+        except Exception as e:  # ImportError (extra missing) or ChatGPTError: one line, not a traceback
+            print(f"Error: {e}", file=sys.stderr)
+            return 1
+        for m in models:
+            print(f"{m['slug']:30} {m.get('display_name', '')}".rstrip())
+        return 0
 
     if args.provider == "openrouter":
         models = fetch_openrouter_models()

@@ -21,6 +21,7 @@ llm7shi is intentionally a **thin wrapper** around LLM APIs - it doesn't attempt
 
 - **Minimal Wrapper**: Thin layer over LLM APIs without complex abstraction
 - **Multi-Provider Support**: Works with Gemini, OpenAI, Ollama, and OpenAI-compatible providers (OpenRouter, Groq, X.AI, Cerebras, llama.cpp, LocalAI, etc.) through separate modules and unified `compat` interface
+- **ChatGPT Plan Usage** (optional `chatgpt` extra): `chatgpt:<model>` runs on your ChatGPT Plus/Pro plan after `llm7shi chatgpt login`, with tokens encrypted under a key in the OS keyring
 - **Secure Custom Endpoint Support**: Flexible API key management with `model@base_url|api_key_env` syntax prevents accidental key leakage to local servers
 - **Production-Ready Error Handling**: Built-in retry logic for API errors (429, 500, 502, 503) respecting API-suggested retry delays
 - **Streaming Output**: Both text and schema-based generation support real-time streaming
@@ -41,6 +42,7 @@ llm7shi is intentionally a **thin wrapper** around LLM APIs - it doesn't attempt
   - Gemini API key from Google AI Studio
   - OpenAI API key (optional, for OpenAI models)
   - Local Ollama installation (optional, for local models)
+  - ChatGPT Plus/Pro account and an OS keyring (optional, for `chatgpt:` models)
 
 ## Installation
 
@@ -56,6 +58,12 @@ To also include the `statusline` module (Rich-based progress display, see [llm7s
 
 ```bash
 uv add "llm7shi[statusline] @ git+https://github.com/7shi/llm7shi.git"
+```
+
+To use your ChatGPT plan instead of an API key (see [ChatGPT Plan](#chatgpt-plan)), install the `chatgpt` extra:
+
+```bash
+uv add "llm7shi[chatgpt] @ git+https://github.com/7shi/llm7shi.git"
 ```
 
 ### For development
@@ -77,6 +85,41 @@ export GEMINI_API_KEY="your-api-key-here"
 ```
 
 For other providers (OpenAI, Ollama, OpenRouter, Groq, X.AI, Cerebras), see [llm7shi/README.md](llm7shi/README.md#environment-setup) for complete environment setup instructions.
+
+### ChatGPT Plan
+
+ChatGPT Plus and Pro users can run `chatgpt:` models on their plan with no API key, using OpenAI's [Sign in with ChatGPT for open-source apps](https://developers.openai.com/siwc/token-sharing-open-source) (a preview feature):
+
+```bash
+uv run llm7shi chatgpt login          # opens a browser; --url to paste the redirected URL instead (SSH, VMs)
+uv run llm7shi models chatgpt         # list the model slugs your plan offers
+uv run llm7shi chat chatgpt:<slug>    # or model="chatgpt:<slug>" in code; "chatgpt:" picks the last listed model
+uv run llm7shi chatgpt status         # account, scopes and expiry (never the tokens)
+uv run llm7shi chatgpt logout         # revoke the session
+```
+
+- Access tokens are refreshed automatically. `temperature` is not supported on this route and is rejected.
+- For Plus, the five-hour limit is shared with other apps that use the plan. Check remaining limits at [ChatGPT Settings → Usage](https://chatgpt.com/settings/usage).
+
+#### Where Credentials Are Stored
+
+| Location | Content |
+|---|---|
+| `~/.config/llm7shi/chatgpt.json` (or `$XDG_CONFIG_HOME/llm7shi/`; `C:\Users\<user>\.config\llm7shi\` on Windows) | In plain text: the host ID, the client ID issued to this installation, and the issuer. Encrypted: your account (subject, email) and the tokens |
+| OS keyring, service `llm7shi-chatgpt`, user `secrets-key` | The key that decrypts the file (Secret Service on Linux/WSL, Keychain on macOS, Credential Manager on Windows) |
+| `chatgpt.lock` next to `chatgpt.json` | Empty; serializes token refreshes across processes |
+
+- Tokens and account details are never stored in plain text. Without a secure keyring, login fails instead of falling back to a plain file.
+- The file only works with the key on the machine where you signed in. Copying `chatgpt.json` to another machine does not move the session: run `llm7shi chatgpt login` there.
+- `logout` revokes the session and deletes the tokens, but keeps the registration so the next login reuses it. To remove everything, sign out, then delete the files and the keyring entry:
+
+  ```bash
+  uv run llm7shi chatgpt logout
+  rm ~/.config/llm7shi/chatgpt.json ~/.config/llm7shi/chatgpt.lock
+  uv run python -m keyring del llm7shi-chatgpt secrets-key
+  ```
+
+See [docs/20261126-chatgpt-plan.md](docs/20261126-chatgpt-plan.md) for the rules followed and the storage design.
 
 ## API Reference
 

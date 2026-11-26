@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **ChatGPT plan (`chatgpt:`)** - Plus and Pro users can run models on their ChatGPT plan without an API key: `llm7shi chatgpt login` signs in through the browser (`--url` to paste the redirected URL over SSH), `llm7shi models chatgpt` lists the available models, and `logout`/`status` manage the session. Tokens are refreshed automatically and stored encrypted with a key in the OS keyring, never in plain text. Install the `chatgpt` extra
+
+### Fixed
+- **Windows** - `import llm7shi` no longer fails on Windows; file locking for `usage.jsonl` (and the ChatGPT credentials) uses the Windows API there
+
 ## [0.28.1] - 2026-11-16
 
 ### Fixed

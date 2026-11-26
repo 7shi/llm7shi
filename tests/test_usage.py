@@ -26,6 +26,22 @@ from llm7shi.usage import (
 from llm7shi.cli.usage import main
 
 
+def _set_home(monkeypatch, path):
+    # Path.home() reads USERPROFILE on Windows and HOME elsewhere
+    monkeypatch.setenv("HOME", str(path))
+    monkeypatch.setenv("USERPROFILE", str(path))
+
+
+@pytest.fixture(autouse=True)
+def isolated_home(tmp_path, monkeypatch):
+    """Keep tmp_path outside the home directory, so headers show it unabbreviated.
+
+    On Windows tmp_path lies under the real home (%LOCALAPPDATA%\\Temp), which
+    would turn every expected path into `~/...`.
+    """
+    _set_home(monkeypatch, tmp_path / "home")
+
+
 class TestUsageNormalizedFields:
     def test_ollama_shape(self):
         # Ollama reports no total at all, so it must be summed from the two halves
@@ -324,7 +340,7 @@ class TestPrintTodayTotals:
         assert capsys.readouterr().out == ""
 
     def test_abbreviates_home_as_tilde(self, tmp_path, monkeypatch, capsys):
-        monkeypatch.setenv("HOME", str(tmp_path))
+        _set_home(monkeypatch, tmp_path)
         path = tmp_path / "state" / "usage.jsonl"
         ts = datetime(2026, 9, 17, 1, tzinfo=timezone.utc)
         append_usage(Usage(raw={"input_tokens": 1}), "model-a", path, timestamp=ts)

@@ -1,6 +1,6 @@
 """Tests for do_show_params, contents_to_openai_messages, and locked utility functions."""
 
-import fcntl
+import multiprocessing
 import pytest
 from unittest.mock import patch, MagicMock, mock_open
 from io import StringIO
@@ -33,16 +33,54 @@ class TestLocked:
     def test_raises_timeout_error_when_already_locked(self, tmp_path):
         path = tmp_path / "f.txt"
         path.write_text("")
-        # hold an exclusive lock on a separate file descriptor to simulate another process
-        holder = open(path, "r")
-        fcntl.flock(holder, fcntl.LOCK_EX)
-        try:
+        # the holder is a separate handle, like another process (flock and
+        # msvcrt.locking both conflict across handles of the same process)
+        with locked(path, "r"):
             with pytest.raises(TimeoutError):
                 with locked(path, "r", retry_interval=0.05, timeout=0.15):
                     pass
-        finally:
-            fcntl.flock(holder, fcntl.LOCK_UN)
-            holder.close()
+
+    def test_content_stays_accessible_while_locked(self, tmp_path):
+        # Windows locks are mandatory; the lock byte must lie outside the data
+        path = tmp_path / "f.txt"
+        path.write_text("hello\n", encoding="utf-8")
+        with locked(path, "a") as f:
+            f.write("world\n")
+            assert path.read_text(encoding="utf-8") == "hello\n"  # other handle reads
+            f.flush()
+            assert path.read_text(encoding="utf-8") == "hello\nworld\n"
+        assert path.read_text(encoding="utf-8") == "hello\nworld\n"
+
+    def test_append_keeps_position_with_r_plus(self, tmp_path):
+        path = tmp_path / "f.txt"
+        path.write_text("abc", encoding="utf-8")
+        with locked(path, "r+") as f:
+            assert f.read() == "abc"
+            f.seek(0)
+            f.write("xyz")
+        assert path.read_text(encoding="utf-8") == "xyz"
+
+    def test_concurrent_processes_do_not_interleave(self, tmp_path):
+        path = tmp_path / "log.txt"
+        path.write_text("", encoding="utf-8")
+        ctx = multiprocessing.get_context("spawn")  # Windows' only start method
+        procs = [ctx.Process(target=_append_lines, args=(str(path), n)) for n in range(4)]
+        for p in procs:
+            p.start()
+        for p in procs:
+            p.join(60)
+            assert p.exitcode == 0
+        lines = path.read_text(encoding="utf-8").splitlines()
+        assert sorted(lines) == sorted(f"{n}:{i}:" + "x" * 200 for n in range(4) for i in range(50))
+
+
+def _append_lines(path, n):
+    for i in range(50):
+        with locked(path, "a", retry_interval=0.01, timeout=30) as f:
+            # written in pieces, so an unlocked writer could interleave mid-line
+            f.write(f"{n}:{i}:")
+            f.flush()
+            f.write("x" * 200 + "\n")
 
 
 class TestDoShowParams:

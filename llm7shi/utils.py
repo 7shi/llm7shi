@@ -1,7 +1,7 @@
 import argparse
 import base64
-import fcntl
 import json
+import os
 import sys
 import time
 import inspect
@@ -13,31 +13,79 @@ from pydantic import BaseModel
 
 from .image import load_images
 
+try:
+    import fcntl
+except ImportError:  # Windows: importing fcntl unconditionally made `import llm7shi` fail there
+    fcntl = None
+    # msvcrt.locking rather than a named mutex: a mutex name would be derived from
+    # the path, so two spellings of one file (case, junctions, subst) would get
+    # different locks, and it would not cover files on a network share
+    import msvcrt
+
+# Windows byte-range locks are mandatory: a locked byte cannot be read or written
+# through other handles. Locking one byte far past any real data keeps the lock
+# from blocking I/O on the file's content; locking beyond EOF is allowed. Kept
+# below 2**31 because the CRT's _locking() takes a 32-bit file position.
+_MSVCRT_LOCK_OFFSET = 0x7FFFFFF0
+
+
+def _try_lock(f) -> bool:
+    """Take an exclusive lock on `f` without blocking; False if another handle holds it."""
+    if fcntl is not None:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except OSError:
+            return False
+    try:
+        _msvcrt_locking(f, msvcrt.LK_NBLCK)
+        return True
+    except OSError:
+        return False
+
+
+def _unlock(f):
+    if fcntl is not None:
+        fcntl.flock(f, fcntl.LOCK_UN)
+    else:
+        f.flush()  # pending writes go out at the position they were meant for
+        _msvcrt_locking(f, msvcrt.LK_UNLCK)
+
+
+def _msvcrt_locking(f, mode):
+    # msvcrt.locking() works from the descriptor's current position, so move the
+    # raw position to the lock byte and back; the buffered layers above never see it
+    fd = f.fileno()
+    pos = os.lseek(fd, 0, os.SEEK_CUR)
+    os.lseek(fd, _MSVCRT_LOCK_OFFSET, os.SEEK_SET)
+    try:
+        msvcrt.locking(fd, mode, 1)
+    finally:
+        os.lseek(fd, pos, os.SEEK_SET)
+
 
 @contextmanager
 def locked(path: Path, mode: str, retry_interval: float = 0.5, timeout: float = 5.0) -> Iterator[IO[str]]:
-    """Open `path` in `mode` while holding an exclusive flock on it.
+    """Open `path` in `mode` while holding an exclusive lock on it.
 
     Retries acquiring the lock non-blockingly every `retry_interval` seconds, up to
     `timeout` seconds total, then raises TimeoutError. Locks `path` itself rather
     than a separate lock file, so concurrent writers (e.g. parallel batch jobs
     appending to the same file) don't interleave or clobber each other's writes,
-    with nothing extra to clean up if a process dies mid-write.
+    with nothing extra to clean up if a process dies mid-write. Uses `flock` on
+    Unix and a one-byte `msvcrt.locking` range on Windows; both are released by
+    the OS when the process exits.
     """
     with open(path, mode, encoding="utf-8") as f:
         deadline = time.monotonic() + timeout
-        while True:
-            try:
-                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except OSError:
-                if time.monotonic() >= deadline:
-                    raise TimeoutError(f"{path}: could not acquire lock within {timeout}s")
-                time.sleep(retry_interval)
+        while not _try_lock(f):
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"{path}: could not acquire lock within {timeout}s")
+            time.sleep(retry_interval)
         try:
             yield f
         finally:
-            fcntl.flock(f, fcntl.LOCK_UN)
+            _unlock(f)
 
 
 def do_show_params(contents, *, model=None, file=sys.stdout, **kwargs):
