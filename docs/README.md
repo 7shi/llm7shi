@@ -241,6 +241,14 @@ Key topics:
 - The Codex CLI's key-in-keyring, encrypted-file design applied on every OS; host ID, client ID and issuer the only plain-text fields
 - `ChatGPTStreamGenerator`: 401 refresh-and-retry, `response.completed` as the only success, no retry on the 429 usage limit
 
+### [20261127-summary-parts.md](20261127-summary-parts.md) - Reasoning Summary Parts Run Together
+Why the Responses API reasoning summary was displayed without line breaks, and the fix.
+
+Key topics:
+- Summary structure: several reasoning items per response, several summary parts per item
+- No newline delta between parts; `response.reasoning_summary_part.added` is the only boundary signal
+- Inserting a blank line on each part after the first, shared by `openai:` and `chatgpt:`
+
 ## Document Naming Convention
 
 Documents follow the format: `YYYYMMDD-topic-name.md`

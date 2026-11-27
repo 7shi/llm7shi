@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **OpenAI reasoning summary** - The thinking of `openai:` and `chatgpt:` reasoning models is now shown with a blank line between summary sections, instead of all headings running together on one line
+
 ## [0.29.1] - 2026-11-27
 
 ### Added

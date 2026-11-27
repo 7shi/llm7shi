@@ -358,6 +358,28 @@ class TestOpenAIResponsesIntegration:
 
     @patch('llm7shi.openai.OpenAI')
     @patch('llm7shi.compat.contents_to_openai_messages')
+    def test_reasoning_summary_parts_separated(self, mock_messages, mock_openai_class):
+        """Each response.reasoning_summary_part.added after the first inserts a
+        blank line, since the parts' deltas carry no separator of their own."""
+        mock_messages.return_value = [{"role": "user", "content": "Hello"}]
+
+        mock_client = MagicMock()
+        mock_openai_class.return_value = mock_client
+        mock_client.responses.create.return_value = [
+            self._make_event("response.reasoning_summary_part.added"),
+            self._make_event("response.reasoning_summary_text.delta", "**A**"),
+            self._make_event("response.reasoning_summary_part.added"),
+            self._make_event("response.reasoning_summary_text.delta", "**B**"),
+            self._make_event("response.output_text.delta", "Hi"),
+        ]
+
+        result = generate_with_schema(contents=["Hello"], model="openai:o3-mini")
+
+        assert result.thoughts == "**A**\n\n**B**"
+        assert result.text == "Hi"
+
+    @patch('llm7shi.openai.OpenAI')
+    @patch('llm7shi.compat.contents_to_openai_messages')
     def test_system_prompt_becomes_instructions(self, mock_messages, mock_openai_class):
         """The system message is extracted into `instructions`, not left in `input`."""
         mock_messages.return_value = [

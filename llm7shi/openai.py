@@ -281,7 +281,13 @@ class OpenAIResponsesStreamGenerator(StreamGenerator):
 
     def process_chunk(self, event, processor) -> bool:
         event_type = getattr(event, "type", None)
-        if event_type == "response.reasoning_summary_text.delta":
+        if event_type == "response.reasoning_summary_part.added":
+            # the summary arrives as parts (several per reasoning item, several items
+            # per response), each opening with a "**Title**" line and none ending in a
+            # newline; the deltas carry no separator, so without this they run together
+            if processor.thoughts and not processor.add_thought("\n\n"):
+                return False
+        elif event_type == "response.reasoning_summary_text.delta":
             if not processor.add_thought(event.delta):
                 return False
         elif event_type == "response.output_text.delta":
