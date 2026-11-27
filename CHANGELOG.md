@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Chat default model** - `llm7shi chat` with a bare vendor prefix (e.g. `chatgpt:`) now shows the default model it picked on the `model:` line, and records that name in usage
+
 ### Fixed
 - **OpenAI reasoning summary** - The thinking of `openai:` and `chatgpt:` reasoning models is now shown with a blank line between summary sections, instead of all headings running together on one line
 

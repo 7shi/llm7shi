@@ -190,6 +190,34 @@ def _command(client: Client, line: str, pending: list[Image]) -> bool:
     return True
 
 
+def fill_default_model(model: str) -> str:
+    """Return `vendor:name` with the vendor's default name filled in when `model`
+    is a bare `vendor:`; other names are returned unchanged."""
+    # resolved once here rather than left to each request, so the startup line and
+    # usage.jsonl name the model actually used, and chatgpt: lists its models once
+    # per session instead of on every turn
+    vendor, sep, name = model.partition(":")
+    if not sep or name:
+        return model
+    from ..compat import OPENAI_COMPATIBLE_VENDORS
+    if vendor in OPENAI_COMPATIBLE_VENDORS:
+        name = OPENAI_COMPATIBLE_VENDORS[vendor]["default_model"]
+    elif vendor == "google":
+        from ..gemini import DEFAULT_MODEL as name
+    elif vendor == "openai":
+        from ..openai import DEFAULT_MODEL as name
+    elif vendor == "ollama":
+        from ..ollama import DEFAULT_MODEL as name
+    elif vendor == "chatgpt":
+        from ..chatgpt import default_model
+        name = default_model()
+    else:
+        # llama.cpp: serves whatever model is loaded, so there is no name to show;
+        # unknown vendors are left for the first request to reject
+        return model
+    return f"{vendor}:{name}"
+
+
 def chat(client: Client, usage_path: Path | None = None) -> None:
     """Run the chat loop; with `usage_path`, record the session's usage there on exit."""
     try:
@@ -273,13 +301,19 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
         import llm7shi.openai
         llm7shi.openai.USE_COMPLETIONS = True
 
+    try:
+        model = fill_default_model(args.model)
+    except Exception as e:  # e.g. chatgpt: before `llm7shi chatgpt login`
+        error(f"{type(e).__name__}: {e}")
+        return 1
+
     # same rule as docs/20260924-usage-log.md: record metered OpenAI models by default
     usage_path = None
-    if args.model.startswith(("openai:", "gpt-")) or args.save_usage:
+    if model.startswith(("openai:", "gpt-")) or args.save_usage:
         usage_path = find_usage_file()
 
     # show_params off: the model is shown once at startup instead of on every turn
-    client = Client(model=args.model, show_params=False, tools=[bash] if args.bash else None)
+    client = Client(model=model, show_params=False, tools=[bash] if args.bash else None)
     chat(client, usage_path)
     return 0
 

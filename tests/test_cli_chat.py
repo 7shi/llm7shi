@@ -341,3 +341,32 @@ def test_token_rates_excludes_cached_input():
     # 40 input of which 30 cached: only the 10 fresh tokens over 2s
     resp = _resp({"input_tokens": 40, "cached_tokens": 30, "output_tokens": 10}, text_start=2.0)
     assert token_rates(resp)["input_tokens"] == 5.0
+
+
+@pytest.mark.parametrize("model,expected", [
+    ("openai:", "openai:gpt-5.6-luna"),
+    ("ollama:", "ollama:qwen3.5:4b"),
+    ("openrouter:", "openrouter:google/gemma-4-31b-it:free"),
+    ("openai:gpt-x", "openai:gpt-x"),
+    ("gpt-x", "gpt-x"),
+    ("llama.cpp:", "llama.cpp:"),  # no fixed model to name
+])
+def test_fill_default_model(model, expected):
+    from llm7shi.cli.chat import fill_default_model
+    assert fill_default_model(model) == expected
+
+
+def test_default_model_shown_and_used(monkeypatch, capsys):
+    """A bare `vendor:` is resolved once at startup: shown on the model line and
+    passed to every request, so chatgpt: lists its models only once."""
+    with patch("llm7shi.chatgpt.default_model", return_value="gpt-y") as default:
+        gen = _run(monkeypatch, ["one", "two"], _reply, ("chatgpt:",))
+    assert "model: chatgpt:gpt-y" in capsys.readouterr().out
+    assert default.call_count == 1
+    assert [c.kwargs["model"] for c in gen.call_args_list] == ["chatgpt:gpt-y"] * 2
+
+
+def test_default_model_error(monkeypatch, capsys):
+    with patch("llm7shi.chatgpt.default_model", side_effect=RuntimeError("not signed in")):
+        assert main(["chat", "chatgpt:"]) == 1
+    assert "RuntimeError: not signed in" in capsys.readouterr().err
