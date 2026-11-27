@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.2] - 2026-11-27
+
 ### Changed
 - **Chat default model** - `llm7shi chat` with a bare vendor prefix (e.g. `chatgpt:`) now shows the default model it picked on the `model:` line, and records that name in usage
 
