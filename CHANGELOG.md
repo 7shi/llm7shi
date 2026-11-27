@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.1] - 2026-11-27
+
 ### Added
 - **`usage show -w/--week`** - Like `-a`, but only the last 7 days (UTC, including today), with the grand total covering just that week; combines with `-m`
 
