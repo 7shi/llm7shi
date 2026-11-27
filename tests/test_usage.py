@@ -382,6 +382,33 @@ class TestShowCommand:
             f"# {path}\n\n# {today()}\nmodel-c|input:3\n\n===== Total =====\nmodel-c|input:3\n"
         )
 
+    def test_week_option_drops_older_dates(self, tmp_path, capsys):
+        path = tmp_path / "usage.jsonl"
+        self._write(path)
+        now = datetime.now(timezone.utc)
+        six_days_ago = now - timedelta(days=6)
+        append_usage(Usage(raw={"input_tokens": 5}), "model-a", path, timestamp=six_days_ago)
+        append_usage(Usage(raw={"input_tokens": 6}), "model-a", path, timestamp=now - timedelta(days=7))
+
+        assert main(["-f", str(path), "show", "-w", "-m", "model-a"]) == 0
+        assert capsys.readouterr().out == (
+            f"# {path}\n\n# {today()}\nmodel-a|input:1\n\n"
+            f"# {six_days_ago.strftime('%Y/%m/%d')}\nmodel-a|input:5\n\n"
+            "===== Total =====\nmodel-a|input:6\n"
+        )
+
+    def test_week_option_no_recent_records(self, tmp_path, capsys):
+        path = tmp_path / "usage.jsonl"
+        append_usage(Usage(raw={"input_tokens": 4}), "model-b", path,
+                     timestamp=datetime(2026, 1, 1, 1, tzinfo=timezone.utc))
+
+        assert main(["-f", str(path), "show", "--week"]) == 1
+        assert capsys.readouterr().out.startswith("No records since ")
+
+    def test_week_and_all_are_exclusive(self, tmp_path):
+        with pytest.raises(SystemExit):
+            main(["-f", str(tmp_path / "usage.jsonl"), "show", "-a", "-w"])
+
     def test_model_option_no_match(self, tmp_path, capsys):
         path = tmp_path / "usage.jsonl"
         self._write(path)

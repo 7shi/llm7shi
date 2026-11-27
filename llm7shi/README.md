@@ -274,9 +274,9 @@ The `llm7shi` command, installed via `pyproject.toml [project.scripts]`. `python
 **Documentation**: [cli/usage.md](cli/usage.md)
 
 **Key Features**:
-- `show [-a] [-m MODEL ...]`/`merge` over `usage.jsonl`; `-f/--file` overrides `find_usage_file()`'s account-level default path; `show -m/--model` (repeatable) limits output to the given models:
+- `show [-a | -w] [-m MODEL ...]`/`merge` over `usage.jsonl`; `-f/--file` overrides `find_usage_file()`'s account-level default path; `show -w/--week` is `-a` limited to the last 7 UTC dates; `show -m/--model` (repeatable) limits output to the given models:
   ```bash
-  uv run llm7shi usage show [-a] [-m MODEL ...]
+  uv run llm7shi usage show [-a | -w] [-m MODEL ...]
   uv run llm7shi usage merge
   ```
 - `main()` can be pointed at directly as a downstream project's own console script, e.g. `usage = "llm7shi.cli.usage:main"`

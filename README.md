@@ -270,6 +270,7 @@ To inspect or tidy the log, install the `llm7shi` command once, independent of a
 uv tool install git+https://github.com/7shi/llm7shi.git
 llm7shi usage show        # today's totals per model
 llm7shi usage show -a     # every date plus a grand total
+llm7shi usage show -w     # like -a, but only the last 7 days
 llm7shi usage merge       # collapse to one record per UTC date and model
 ```
 
