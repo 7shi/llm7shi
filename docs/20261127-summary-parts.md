@@ -35,3 +35,14 @@ Each part's text opens with a `**Title**` line and none ends in a newline, and n
 Only the part event is needed. A new reasoning item always starts with a new part, so item boundaries are covered too, and handling `response.output_item.added` as well would double the separator.
 
 Because `ChatGPTStreamGenerator` subclasses `OpenAIResponsesStreamGenerator`, the fix applies to both `openai:` and `chatgpt:`. The separator also goes into `Response.thoughts`, not only the terminal display, so stored thoughts keep the same paragraph structure.
+
+## Follow-up: Title-Only Parts
+
+The blank line suited parts with a body but spread out the ChatGPT plan's summary, where every part is a bare title. Probing `gpt-6-luna` on both routes with the same prompt confirmed the difference:
+
+- `openai:` — each part is `**Title**\n\nBody...`, with no trailing newline.
+- `chatgpt:` — each part is `**Title**` only, across all eight parts in the probe.
+
+The separator now depends on the part that just ended: `"\n\n"` if it had a body, `"\n"` if it was title-only, so a run of bare titles shows as a compact list. A part counts as having a body once any of its deltas contains a newline, since the body is always introduced by the newlines after the title; the flag is reset at every `response.reasoning_summary_part.added`.
+
+The terminal renderer keeps single newlines, so the titles stay on separate lines there. A strict Markdown renderer of `Response.thoughts` would join consecutive title lines into one paragraph; the compact terminal display was preferred over that case.

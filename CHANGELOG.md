@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **OpenAI reasoning summary** - `chatgpt:` thinking, whose summary sections are headings only, now lists the headings on consecutive lines instead of separating each with a blank line
+
 ## [0.30.0] - 2026-11-28
 
 ### Changed

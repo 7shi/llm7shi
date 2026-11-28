@@ -264,6 +264,7 @@ class OpenAIResponsesStreamGenerator(StreamGenerator):
         self.client = client
         self.instructions = instructions
         self.input_items = input_items
+        self._part_has_body = False
 
     def make_stream(self):
         # omitted rather than sent as null when there is no system prompt: the SDK
@@ -284,10 +285,18 @@ class OpenAIResponsesStreamGenerator(StreamGenerator):
         if event_type == "response.reasoning_summary_part.added":
             # the summary arrives as parts (several per reasoning item, several items
             # per response), each opening with a "**Title**" line and none ending in a
-            # newline; the deltas carry no separator, so without this they run together
-            if processor.thoughts and not processor.add_thought("\n\n"):
-                return False
+            # newline; the deltas carry no separator, so without this they run together.
+            # A part with a body ("**Title**\n\nBody", the API) gets a blank line after
+            # it; a title-only part (the ChatGPT plan) just a line break, so a list of
+            # bare titles does not spread out
+            if processor.thoughts:
+                separator = "\n\n" if self._part_has_body else "\n"
+                if not processor.add_thought(separator):
+                    return False
+            self._part_has_body = False
         elif event_type == "response.reasoning_summary_text.delta":
+            if "\n" in event.delta:
+                self._part_has_body = True
             if not processor.add_thought(event.delta):
                 return False
         elif event_type == "response.output_text.delta":

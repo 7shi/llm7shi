@@ -360,7 +360,8 @@ class TestOpenAIResponsesIntegration:
     @patch('llm7shi.compat.contents_to_openai_messages')
     def test_reasoning_summary_parts_separated(self, mock_messages, mock_openai_class):
         """Each response.reasoning_summary_part.added after the first inserts a
-        blank line, since the parts' deltas carry no separator of their own."""
+        separator, since the parts' deltas carry none of their own: a blank line
+        after a part with a body, a line break after a title-only part."""
         mock_messages.return_value = [{"role": "user", "content": "Hello"}]
 
         mock_client = MagicMock()
@@ -370,12 +371,15 @@ class TestOpenAIResponsesIntegration:
             self._make_event("response.reasoning_summary_text.delta", "**A**"),
             self._make_event("response.reasoning_summary_part.added"),
             self._make_event("response.reasoning_summary_text.delta", "**B**"),
+            self._make_event("response.reasoning_summary_text.delta", "\n\nBody"),
+            self._make_event("response.reasoning_summary_part.added"),
+            self._make_event("response.reasoning_summary_text.delta", "**C**"),
             self._make_event("response.output_text.delta", "Hi"),
         ]
 
         result = generate_with_schema(contents=["Hello"], model="openai:o3-mini")
 
-        assert result.thoughts == "**A**\n\n**B**"
+        assert result.thoughts == "**A**\n**B**\n\nBody\n\n**C**"
         assert result.text == "Hi"
 
     @patch('llm7shi.openai.OpenAI')
