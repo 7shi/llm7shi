@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **ChatGPT dependencies** - `keyring` and `pyjwt[crypto]` are now regular dependencies, so `chatgpt:` works without installing the `chatgpt` extra, which has been removed
+
 ## [0.29.2] - 2026-11-27
 
 ### Changed

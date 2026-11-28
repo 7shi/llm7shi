@@ -21,7 +21,7 @@ llm7shi is intentionally a **thin wrapper** around LLM APIs - it doesn't attempt
 
 - **Minimal Wrapper**: Thin layer over LLM APIs without complex abstraction
 - **Multi-Provider Support**: Works with Gemini, OpenAI, Ollama, and OpenAI-compatible providers (OpenRouter, Groq, X.AI, Cerebras, llama.cpp, LocalAI, etc.) through separate modules and unified `compat` interface
-- **ChatGPT Plan Usage** (optional `chatgpt` extra): `chatgpt:<model>` runs on your ChatGPT Plus/Pro plan after `llm7shi chatgpt login`, with tokens encrypted under a key in the OS keyring
+- **ChatGPT Plan Usage**: `chatgpt:<model>` runs on your ChatGPT Plus/Pro plan after `llm7shi chatgpt login`, with tokens encrypted under a key in the OS keyring
 - **Secure Custom Endpoint Support**: Flexible API key management with `model@base_url|api_key_env` syntax prevents accidental key leakage to local servers
 - **Production-Ready Error Handling**: Built-in retry logic for API errors (429, 500, 502, 503) respecting API-suggested retry delays
 - **Streaming Output**: Both text and schema-based generation support real-time streaming
@@ -58,12 +58,6 @@ To also include the `statusline` module (Rich-based progress display, see [llm7s
 
 ```bash
 uv add "llm7shi[statusline] @ git+https://github.com/7shi/llm7shi.git"
-```
-
-To use your ChatGPT plan instead of an API key (see [ChatGPT Plan](#chatgpt-plan)), install the `chatgpt` extra:
-
-```bash
-uv add "llm7shi[chatgpt] @ git+https://github.com/7shi/llm7shi.git"
 ```
 
 ### For development

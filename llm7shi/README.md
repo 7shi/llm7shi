@@ -101,7 +101,7 @@ from llm7shi.openai import generate_content
 ```
 
 ### [chatgpt.py](chatgpt.py) - Sign in with ChatGPT
-Runs Responses API requests on the user's ChatGPT Plus/Pro plan instead of an API key (`chatgpt:` prefix). Needs the `chatgpt` extra (`keyring`, `pyjwt[crypto]`).
+Runs Responses API requests on the user's ChatGPT Plus/Pro plan instead of an API key (`chatgpt:` prefix).
 
 **Documentation**: [chatgpt.md](chatgpt.md)
 
@@ -527,6 +527,6 @@ uv run llm7shi chatgpt login
 - `ollama` - Ollama API client (for ollama.py)
 - `pydantic` - Data validation (for schema support)
 - `rich` - Progress display (optional, for statusline.py; install via the `statusline` extra)
-- `keyring`, `pyjwt[crypto]` - OS keyring access, ID-token verification and token encryption (optional, for chatgpt.py; install via the `chatgpt` extra)
+- `keyring`, `pyjwt[crypto]` - OS keyring access, ID-token verification and token encryption (for chatgpt.py)
 
 See the main project README for installation instructions.

@@ -9,23 +9,19 @@ requires-python = ">=3.10"
 dependencies = [
     "colorama>=0.4.6",
     "google-genai>=2.22.0",
+    "keyring>=25.7.0",
     "ollama>=0.6.2",
     "openai>=3.7.0",
+    "pyjwt[crypto]>=2.10.1",
 ]
 
 [project.optional-dependencies]
 statusline = [
     "rich>=15.0.0",
 ]
-chatgpt = [
-    "keyring>=25.7.0",
-    "pyjwt[crypto]>=2.10.1",
-]
 
 [dependency-groups]
 dev = [
-    "keyring>=25.7.0",
-    "pyjwt[crypto]>=2.10.1",
     "pytest>=9.1.1",
     "rich>=15.0.0",
 ]

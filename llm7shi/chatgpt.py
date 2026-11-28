@@ -8,8 +8,6 @@ Credentials live in one file (default `$XDG_CONFIG_HOME/llm7shi/chatgpt.json`):
 the host ID, issued client ID and issuer in plain text, and everything that is
 either a bearer credential or personal (tokens, subject, email) as one Fernet
 blob whose key is kept in the OS keyring. See chatgpt.md for why.
-
-Requires the `chatgpt` extra (keyring, pyjwt[crypto]).
 """
 from __future__ import annotations
 
@@ -34,16 +32,10 @@ from urllib.parse import parse_qs, quote, urlencode, urlparse
 import httpx
 from openai import APIStatusError, AuthenticationError, OpenAI
 
-try:
-    import jwt
-    import keyring
-    import keyring.errors
-    from cryptography.fernet import Fernet, InvalidToken
-except ImportError as e:  # pragma: no cover - depends on the installed extras
-    raise ImportError(
-        "llm7shi.chatgpt needs the 'chatgpt' extra: "
-        "uv add \"llm7shi[chatgpt] @ git+https://github.com/7shi/llm7shi.git\""
-    ) from e
+import jwt
+import keyring
+import keyring.errors
+from cryptography.fernet import Fernet, InvalidToken
 
 from .openai import OpenAIResponsesStreamGenerator, _handle_openai_error
 from .utils import locked
