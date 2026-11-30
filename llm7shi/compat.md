@@ -53,7 +53,7 @@ As the library evolved, we realized that different LLM providers have significan
 ### `llama.cpp:` Prefix Kept Separate from `OPENAI_COMPATIBLE_VENDORS`
 **Problem**: `llama.cpp:` needed the same "fill in a default endpoint unless the user already gave one" behavior as `OPENAI_COMPATIBLE_VENDORS`, but two of that dict's assumptions don't hold for a local llama-server: it always requires an `api_key_env` (llama-server takes no key), and it always injects its `base_url` whenever `"@"` is absent from the model string, with no way to defer to an already-configured endpoint.
 
-**Solution**: Handled as its own `elif` branch instead of a dict entry. It defaults to `http://localhost:8080/v1` only when `OPENAI_BASE_URL` is *also* unset, so a user who already pointed that env var elsewhere (see [openai.md](openai.md)'s `effective_base_url`) isn't overridden by the vendor default. No `api_key_env` is set, so `openai.py`'s existing placeholder logic for keyless endpoints applies unchanged.
+**Solution**: Handled as its own `elif` branch instead of a dict entry. It falls back to its default endpoint only when `OPENAI_BASE_URL` is *also* unset, so a user who already pointed that env var elsewhere (see [openai.md](openai.md)'s `effective_base_url`) isn't overridden by the vendor default. No `api_key_env` is set, so `openai.py`'s existing placeholder logic for keyless endpoints applies unchanged.
 
 ### Per-Vendor `send_stream_options`
 **Problem**: Chat Completions requests always carried `stream_options={"include_usage": True}`, since OpenAI and OpenRouter return no usage without it. Sarashina rejects any parameter it doesn't document, `stream_options` included, with a 400 (`Invalid JSON or disallowed fields`), so every `sarashina:` call failed.

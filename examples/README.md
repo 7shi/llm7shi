@@ -46,8 +46,8 @@ Most examples accept a `-m`/`--model` option to override the default `"ollama:"`
 uv run examples/compat0.py -m openai:gpt-4.1-mini
 uv run examples/compat0.py -m google:gemini-2.5-flash
 uv run examples/compat0.py --completions  # force Chat Completions for real OpenAI
-uv run examples/compat0.py -m llama.cpp:dummy  # local llama-server, defaults to http://localhost:8080/v1
-OPENAI_BASE_URL=http://192.168.x.y:8080/v1 uv run examples/compat0.py -m llama.cpp:dummy  # llama-server on another host
+uv run examples/compat0.py -m llama.cpp:dummy  # local llama-server, defaults to http://localhost:9931/v1
+LLAMA_CPP_HOST=192.168.x.y uv run examples/compat0.py -m llama.cpp:dummy  # llama-server on another host (port 9931)
 ```
 
 Exceptions: `hello.py`, `schema1.py`, and `schema2.py` use Gemini-specific functions with no vendor prefix support, so they take no `-m`. `gemma4.py` and `openrouter.py` each compare multiple hardcoded models in one run and likewise take no `-m`.
@@ -153,7 +153,7 @@ uv run examples/tools.py [-m MODEL] [--completions]
 Translates paragraphs with PLaMo 3 Translate served by `llama-server --jinja`, using `Client.plamo3translate()` to pass the target language, context and a glossary as chat-template variables. The client's history is sent as the model's translation history, so each paragraph follows the earlier wording.
 
 ```bash
-uv run examples/plamo3translate.py  # defaults to llama.cpp:, http://localhost:8080/v1
+uv run examples/plamo3translate.py  # defaults to llama.cpp:, http://localhost:9931/v1
 OPENAI_BASE_URL=http://192.168.x.y:8000/v1 uv run examples/plamo3translate.py
 ```
 

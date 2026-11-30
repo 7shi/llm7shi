@@ -150,7 +150,7 @@ derived models under the same license.""",
                         help="Glossary file with one 'source<TAB>target' pair per line")
     parser.add_argument("--form", choices=["plain", "polite"], help="Japanese style (only with target ja)")
     parser.add_argument("-m", "--model", default="llama.cpp:",
-                        help="Model with vendor prefix (default: llama.cpp:, see OPENAI_BASE_URL)")
+                        help="Model with vendor prefix (default: llama.cpp:, see LLAMA_CPP_HOST)")
     parser.add_argument("--history", type=int, default=DEFAULT_HISTORY, metavar="N",
                         help=f"Previous pairs sent as translation history (default: {DEFAULT_HISTORY}; 0 for none)")
     args = parser.parse_args(argv)

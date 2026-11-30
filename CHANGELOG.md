@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **`strata:` vendor prefix** - Works like `llama.cpp:` but requires a model name; connects to `STRATA_HOST` (`host` or `host:port`, port 47832 by default) if set, then `OPENAI_BASE_URL`, else `http://127.0.0.1:47831/v1`
+- **`LLAMA_CPP_HOST`** - Points `llama.cpp:` at a server (`host` or `host:port`, port 9931 by default), taking precedence over `OPENAI_BASE_URL`
+
+### Changed
+- **`llama.cpp:` default endpoint** - Now `http://localhost:9931/v1` instead of `http://localhost:8080/v1`, following llama-server's default port change in llama.cpp v0.7.0; for an older server, set `LLAMA_CPP_HOST=localhost:8080`
 
 ## [0.30.1] - 2026-11-28
 

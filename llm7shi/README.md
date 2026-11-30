@@ -139,7 +139,7 @@ Unified interface for OpenAI, Gemini, and Ollama APIs, enabling seamless switchi
 - Vendor prefix support:
   - Core providers: "openai:gpt-4.1-mini", "google:gemini-2.5-flash", "ollama:qwen3:4b"
   - OpenAI-compatible: "openrouter:google/gemma-4-31b-it:free", "groq:llama-3.1-8b-instant", "grok:grok-4-1", "cerebras:llama3.1-8b", "sarashina:sarashina3-mini"
-  - Local llama-server: "llama.cpp:my-model" - defaults to `http://localhost:8080/v1` unless `OPENAI_BASE_URL` is already set
+  - Local llama-server: "llama.cpp:my-model" - the endpoint is taken from `LLAMA_CPP_HOST` (e.g. `192.168.x.y` → `http://192.168.x.y:9931/v1`, or `192.168.x.y:8080` with a port), then `OPENAI_BASE_URL`, else `http://localhost:9931/v1`
   - Strata: "strata:my-model" - like `llama.cpp:` but the model name is required; the endpoint is taken from `STRATA_HOST` (e.g. `192.168.x.y` → `http://192.168.x.y:47832/v1`, or `192.168.x.y:8080` with a port), then `OPENAI_BASE_URL`, else `http://127.0.0.1:47831/v1`
 - Base URL embedding support (e.g., "openai:model@http://localhost:8080/v1") - model name acts as client-side template identifier for llama-server
 - API key environment variable specification (e.g., "openai:model@http://proxy.com/v1|MY_PROXY_KEY")
@@ -388,7 +388,7 @@ response = generate_with_schema(
     model="sarashina:"  # SB Intuitions Sarashina, default model: sarashina3-mini
 )
 
-# Local llama.cpp server (defaults to http://localhost:8080/v1)
+# Local llama.cpp server (defaults to http://localhost:9931/v1)
 response = generate_with_schema(
     contents=["Your prompt"],
     model="llama.cpp:my-model"
@@ -495,11 +495,11 @@ If the variable named by `|api_key_env` (or a pre-configured provider's, such as
 ### Local llama.cpp Server
 No API key needed. Point at a running `llama-server`:
 ```bash
-# Defaults to http://localhost:8080/v1
+# Defaults to http://localhost:9931/v1
 model="llama.cpp:my-model"
 
-# Or point elsewhere without the @ syntax
-export OPENAI_BASE_URL="http://192.168.x.y:8080/v1"
+# Or point elsewhere without the @ syntax (port 9931 if omitted)
+export LLAMA_CPP_HOST="192.168.x.y:8080"
 model="llama.cpp:my-model"
 ```
 

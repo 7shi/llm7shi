@@ -443,12 +443,31 @@ class TestOpenAICompatibleVendors:
 class TestLlamaCppPrefix:
     """Test llama.cpp: vendor prefix"""
     # Unlike OPENAI_COMPATIBLE_VENDORS, there's no api_key_env (llama-server needs no
-    # key) and the localhost:8080 default only applies when OPENAI_BASE_URL is unset,
+    # key) and the localhost:9931 default only applies when OPENAI_BASE_URL is unset,
     # since that env var is honored by the underlying OpenAI() client itself.
+
+    @pytest.fixture(autouse=True)
+    def _no_llama_cpp_host(self, monkeypatch):
+        monkeypatch.delenv("LLAMA_CPP_HOST", raising=False)
+
+    @pytest.mark.parametrize("host, expected", [
+        ("192.168.x.y", "http://192.168.x.y:9931/v1"),
+        ("192.168.x.y:8080", "http://192.168.x.y:8080/v1"),
+    ])
+    @patch('llm7shi.openai.generate_content')
+    def test_llama_cpp_host(self, mock_generate, host, expected, monkeypatch):
+        """LLAMA_CPP_HOST wins over OPENAI_BASE_URL; port 9931 when omitted"""
+        monkeypatch.setenv("LLAMA_CPP_HOST", host)
+        monkeypatch.setenv("OPENAI_BASE_URL", "http://192.168.x.y:8000/v1")
+        mock_generate.return_value = "response"
+
+        generate_with_schema(contents=["Test"], model="llama.cpp:my-model")
+
+        assert mock_generate.call_args.kwargs["base_url"] == expected
 
     @patch('llm7shi.openai.generate_content')
     def test_default_url_when_env_unset(self, mock_generate, monkeypatch):
-        """No @base_url and no OPENAI_BASE_URL: defaults to localhost:8080"""
+        """No @base_url and no OPENAI_BASE_URL: defaults to localhost:9931"""
         monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
         mock_generate.return_value = "response"
 
@@ -460,7 +479,7 @@ class TestLlamaCppPrefix:
         assert result == "response"
         call_kwargs = mock_generate.call_args.kwargs
         assert call_kwargs["model"] == "my-model"
-        assert call_kwargs["base_url"] == "http://localhost:8080/v1"
+        assert call_kwargs["base_url"] == "http://localhost:9931/v1"
         assert call_kwargs["api_key_env"] is None
 
     @patch('llm7shi.openai.generate_content')
@@ -509,7 +528,7 @@ class TestLlamaCppPrefix:
         assert result == "response"
         call_kwargs = mock_generate.call_args.kwargs
         assert call_kwargs["model"] == "local"
-        assert call_kwargs["base_url"] == "http://localhost:8080/v1"
+        assert call_kwargs["base_url"] == "http://localhost:9931/v1"
 
 
 class TestStrataPrefix:
@@ -578,14 +597,17 @@ class TestStrataPrefix:
         assert mock_generate.call_args.kwargs["base_url"] == "http://192.168.x.y:8000/v1"
 
     @patch('llm7shi.openai.generate_content')
-    def test_strata_host_ignored_by_llama_cpp(self, mock_generate, monkeypatch):
+    def test_hosts_not_shared(self, mock_generate, monkeypatch):
+        """Each vendor reads only its own host variable"""
         monkeypatch.setenv("STRATA_HOST", "192.168.x.y")
+        monkeypatch.setenv("LLAMA_CPP_HOST", "192.168.x.z")
         monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
         mock_generate.return_value = "response"
 
         generate_with_schema(contents=["Test"], model="llama.cpp:my-model")
-
-        assert mock_generate.call_args.kwargs["base_url"] == "http://localhost:8080/v1"
+        assert mock_generate.call_args.kwargs["base_url"] == "http://192.168.x.z:9931/v1"
+        generate_with_schema(contents=["Test"], model="strata:my-model")
+        assert mock_generate.call_args.kwargs["base_url"] == "http://192.168.x.y:47832/v1"
 
     @pytest.mark.parametrize("model", ["strata:", "strata:@http://192.168.x.y:8000/v1"])
     @patch('llm7shi.openai.generate_content')
