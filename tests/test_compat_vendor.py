@@ -249,7 +249,7 @@ class TestBaseUrlAndApiKeyEnvParsing:
 
         result = generate_with_schema(
             contents=["Test"],
-            model="openai:llama.cpp/gpt-oss@http://192.168.0.8:8080/v1|CUSTOM_KEY"
+            model="openai:llama.cpp/gpt-oss@http://192.168.x.y:8080/v1|CUSTOM_KEY"
         )
 
         assert result == "response"
@@ -257,7 +257,7 @@ class TestBaseUrlAndApiKeyEnvParsing:
 
         # Check that URL with port was parsed correctly
         call_kwargs = mock_generate.call_args.kwargs
-        assert call_kwargs["base_url"] == "http://192.168.0.8:8080/v1"
+        assert call_kwargs["base_url"] == "http://192.168.x.y:8080/v1"
         assert call_kwargs["api_key_env"] == "CUSTOM_KEY"
         assert mock_generate.call_args.kwargs["model"] == "llama.cpp/gpt-oss"
 
@@ -466,7 +466,7 @@ class TestLlamaCppPrefix:
     @patch('llm7shi.openai.generate_content')
     def test_no_default_url_when_env_set(self, mock_generate, monkeypatch):
         """OPENAI_BASE_URL set: no @base_url is added, letting the client use the env var"""
-        monkeypatch.setenv("OPENAI_BASE_URL", "http://192.168.0.8:8080/v1")
+        monkeypatch.setenv("OPENAI_BASE_URL", "http://192.168.x.y:8080/v1")
         mock_generate.return_value = "response"
 
         result = generate_with_schema(
@@ -487,13 +487,13 @@ class TestLlamaCppPrefix:
 
         result = generate_with_schema(
             contents=["Test"],
-            model="llama.cpp:my-model@http://192.168.0.8:8080/v1"
+            model="llama.cpp:my-model@http://192.168.x.y:8080/v1"
         )
 
         assert result == "response"
         call_kwargs = mock_generate.call_args.kwargs
         assert call_kwargs["model"] == "my-model"
-        assert call_kwargs["base_url"] == "http://192.168.0.8:8080/v1"
+        assert call_kwargs["base_url"] == "http://192.168.x.y:8080/v1"
 
     @patch('llm7shi.openai.generate_content')
     def test_empty_model_uses_placeholder(self, mock_generate, monkeypatch):

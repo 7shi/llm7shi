@@ -498,7 +498,7 @@ No API key needed. Point at a running `llama-server`:
 model="llama.cpp:my-model"
 
 # Or point elsewhere without the @ syntax
-export OPENAI_BASE_URL="http://192.168.0.8:8080/v1"
+export OPENAI_BASE_URL="http://192.168.x.y:8080/v1"
 model="llama.cpp:my-model"
 ```
 
