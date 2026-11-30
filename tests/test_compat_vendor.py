@@ -512,6 +512,91 @@ class TestLlamaCppPrefix:
         assert call_kwargs["base_url"] == "http://localhost:8080/v1"
 
 
+class TestStrataPrefix:
+    """strata: is handled like llama.cpp: but with its own endpoint and no default model"""
+
+    @pytest.fixture(autouse=True)
+    def _no_strata_host(self, monkeypatch):
+        monkeypatch.delenv("STRATA_HOST", raising=False)
+
+    @patch('llm7shi.openai.generate_content')
+    def test_default_url(self, mock_generate, monkeypatch):
+        monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+        mock_generate.return_value = "response"
+
+        generate_with_schema(contents=["Test"], model="strata:my-model",
+                             include_thoughts=False, reasoning_effort="low")
+
+        call_kwargs = mock_generate.call_args.kwargs
+        assert call_kwargs["model"] == "my-model"
+        assert call_kwargs["base_url"] == "http://127.0.0.1:47831/v1"
+        assert call_kwargs["api_key_env"] is None
+        assert call_kwargs["include_thoughts"] is False
+        assert call_kwargs["reasoning_effort"] == "low"
+
+    @patch('llm7shi.openai.generate_content')
+    def test_env_url(self, mock_generate, monkeypatch):
+        monkeypatch.setenv("OPENAI_BASE_URL", "http://192.168.x.y:8000/v1")
+        mock_generate.return_value = "response"
+
+        generate_with_schema(contents=["Test"], model="strata:my-model")
+
+        assert mock_generate.call_args.kwargs["base_url"] is None
+
+    @patch('llm7shi.openai.generate_content')
+    def test_explicit_url(self, mock_generate, monkeypatch):
+        monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+        mock_generate.return_value = "response"
+
+        generate_with_schema(contents=["Test"], model="strata:my-model@http://192.168.x.y:8000/v1")
+
+        assert mock_generate.call_args.kwargs["base_url"] == "http://192.168.x.y:8000/v1"
+
+    @pytest.mark.parametrize("host, expected", [
+        ("192.168.x.y", "http://192.168.x.y:47832/v1"),
+        ("192.168.x.y:8080", "http://192.168.x.y:8080/v1"),
+        ("https://strata.example/", "https://strata.example:47832/v1"),
+    ])
+    @patch('llm7shi.openai.generate_content')
+    def test_strata_host(self, mock_generate, host, expected, monkeypatch):
+        """STRATA_HOST wins over OPENAI_BASE_URL; port 47832 when omitted"""
+        monkeypatch.setenv("STRATA_HOST", host)
+        monkeypatch.setenv("OPENAI_BASE_URL", "http://192.168.x.y:8000/v1")
+        mock_generate.return_value = "response"
+
+        generate_with_schema(contents=["Test"], model="strata:my-model")
+
+        assert mock_generate.call_args.kwargs["base_url"] == expected
+
+    @patch('llm7shi.openai.generate_content')
+    def test_explicit_url_over_strata_host(self, mock_generate, monkeypatch):
+        monkeypatch.setenv("STRATA_HOST", "192.168.x.y")
+        mock_generate.return_value = "response"
+
+        generate_with_schema(contents=["Test"], model="strata:my-model@http://192.168.x.y:8000/v1")
+
+        assert mock_generate.call_args.kwargs["base_url"] == "http://192.168.x.y:8000/v1"
+
+    @patch('llm7shi.openai.generate_content')
+    def test_strata_host_ignored_by_llama_cpp(self, mock_generate, monkeypatch):
+        monkeypatch.setenv("STRATA_HOST", "192.168.x.y")
+        monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+        mock_generate.return_value = "response"
+
+        generate_with_schema(contents=["Test"], model="llama.cpp:my-model")
+
+        assert mock_generate.call_args.kwargs["base_url"] == "http://localhost:8080/v1"
+
+    @pytest.mark.parametrize("model", ["strata:", "strata:@http://192.168.x.y:8000/v1"])
+    @patch('llm7shi.openai.generate_content')
+    def test_empty_model_raises(self, mock_generate, model, monkeypatch):
+        monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+
+        with pytest.raises(ValueError, match="model name"):
+            generate_with_schema(contents=["Test"], model=model)
+        mock_generate.assert_not_called()
+
+
 class TestOpenRouterReasoningControl:
     """Test OpenRouter-only reasoning suppression via include_thoughts"""
     # enabled must be sent explicitly for both states: some models (e.g. google/gemma)

@@ -350,6 +350,7 @@ def test_token_rates_excludes_cached_input():
     ("openai:gpt-x", "openai:gpt-x"),
     ("gpt-x", "gpt-x"),
     ("llama.cpp:", "llama.cpp:"),  # no fixed model to name
+    ("strata:my-model", "strata:my-model"),
 ])
 def test_fill_default_model(model, expected):
     from llm7shi.compat import fill_default_model
@@ -364,6 +365,14 @@ def test_default_model_shown_and_used(monkeypatch, capsys):
     assert "model: chatgpt:gpt-y" in capsys.readouterr().out
     assert default.call_count == 1
     assert [c.kwargs["model"] for c in gen.call_args_list] == ["chatgpt:gpt-y"] * 2
+
+
+@pytest.mark.parametrize("model", ["strata:", "strata:@http://192.168.x.y:8000/v1"])
+def test_strata_without_model_rejected_at_startup(model, capsys):
+    assert main(["chat", model]) == 1
+    captured = capsys.readouterr()
+    assert "model:" not in captured.out
+    assert "ValueError: strata: requires a model name" in captured.err
 
 
 def test_default_model_error(monkeypatch, capsys):

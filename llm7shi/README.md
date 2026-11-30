@@ -140,6 +140,7 @@ Unified interface for OpenAI, Gemini, and Ollama APIs, enabling seamless switchi
   - Core providers: "openai:gpt-4.1-mini", "google:gemini-2.5-flash", "ollama:qwen3:4b"
   - OpenAI-compatible: "openrouter:google/gemma-4-31b-it:free", "groq:llama-3.1-8b-instant", "grok:grok-4-1", "cerebras:llama3.1-8b", "sarashina:sarashina3-mini"
   - Local llama-server: "llama.cpp:my-model" - defaults to `http://localhost:8080/v1` unless `OPENAI_BASE_URL` is already set
+  - Strata: "strata:my-model" - like `llama.cpp:` but the model name is required; the endpoint is taken from `STRATA_HOST` (e.g. `192.168.x.y` → `http://192.168.x.y:47832/v1`, or `192.168.x.y:8080` with a port), then `OPENAI_BASE_URL`, else `http://127.0.0.1:47831/v1`
 - Base URL embedding support (e.g., "openai:model@http://localhost:8080/v1") - model name acts as client-side template identifier for llama-server
 - API key environment variable specification (e.g., "openai:model@http://proxy.com/v1|MY_PROXY_KEY")
 - Secure defaults: Custom endpoints without an explicit `api_key_env` never send your real `OPENAI_API_KEY`

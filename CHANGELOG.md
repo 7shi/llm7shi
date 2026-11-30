@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`strata:` vendor prefix** - Works like `llama.cpp:` but requires a model name; connects to `STRATA_HOST` (`host` or `host:port`, port 47832 by default) if set, then `OPENAI_BASE_URL`, else `http://127.0.0.1:47831/v1`
+
 ## [0.30.1] - 2026-11-28
 
 ### Fixed

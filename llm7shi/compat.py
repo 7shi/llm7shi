@@ -50,11 +50,20 @@ def fill_default_model(model: str) -> str:
     """Return `vendor:name` with the vendor's default name filled in when `model`
     is a bare `vendor:`; other names are returned unchanged.
 
-    Lets callers such as the chat CLI name the model actually used before the
-    first request.
+    Raises ValueError for strata:, which has no default model, when the name is
+    missing (also before an "@base_url"). Lets callers such as the chat CLI name
+    the model actually used, and reject a missing one, before the first request.
     """
     vendor, sep, name = model.partition(":")
-    if not sep or name:
+    if not sep:
+        return model
+    if vendor == "strata":
+        # Strata holds multiple models and a request must name one, so there is
+        # no default to fill in; checked here so callers can fail before a request
+        if not name.split("@", 1)[0]:
+            raise ValueError("strata: requires a model name (e.g. strata:my-model)")
+        return model
+    if name:
         return model
     if vendor in OPENAI_COMPATIBLE_VENDORS:
         name = OPENAI_COMPATIBLE_VENDORS[vendor]["default_model"]
@@ -72,6 +81,24 @@ def fill_default_model(model: str) -> str:
         # unknown vendors are left for generate_with_schema() to reject
         return model
     return f"{vendor}:{name}"
+
+
+def _strata_base_url() -> Optional[str]:
+    """Build the strata: endpoint from STRATA_HOST (`host` or `host:port`, with an
+    optional scheme, as OLLAMA_HOST takes), or None when it is unset."""
+    # A variable of its own, ahead of OPENAI_BASE_URL, so a Strata host can be set
+    # without also redirecting openai:/llama.cpp: requests that read that variable
+    host = os.environ.get("STRATA_HOST", "").strip().rstrip("/")
+    if not host:
+        return None
+    scheme, sep, rest = host.partition("://")
+    if not sep:
+        scheme, rest = "http", host
+    if ":" not in rest:
+        # 47832, not the 127.0.0.1-only default 47831: a host named here is reached
+        # over the network, which Strata serves on a separate port
+        rest += ":47832"
+    return f"{scheme}://{rest}/v1"
 
 
 # Type alias for message content
@@ -101,7 +128,7 @@ def generate_with_schema(
     Args:
         contents: List of user content strings OR OpenAI message format
         schema: JSON schema for structured output, Pydantic model, or None for plain text
-        model: Model name with optional vendor prefix (e.g., "openai:gpt-4.1-mini", "google:gemini-2.5-flash", "ollama:qwen3:4b", "llama.cpp:my-model" - defaults to http://localhost:8080/v1 unless OPENAI_BASE_URL is set, "chatgpt:<slug>" - your ChatGPT plan after `llm7shi chatgpt login`, last listed model if empty). Defaults to Gemini.
+        model: Model name with optional vendor prefix (e.g., "openai:gpt-4.1-mini", "google:gemini-2.5-flash", "ollama:qwen3:4b", "llama.cpp:my-model" - defaults to http://localhost:8080/v1 unless OPENAI_BASE_URL is set, "strata:my-model" - like llama.cpp: but requires a model name and uses STRATA_HOST (host[:port], port 47832 if omitted) ahead of OPENAI_BASE_URL, else http://127.0.0.1:47831/v1, "chatgpt:<slug>" - your ChatGPT plan after `llm7shi chatgpt login`, last listed model if empty). Defaults to Gemini.
         temperature: Temperature parameter for generation (None = use model default)
         system_prompt: System prompt as string
         include_thoughts: Whether to include thinking process (Gemini and Ollama; for Gemini, False also sends thinking_budget=0 unless given, except Gemma/Pro models; for OpenRouter, False disables reasoning via reasoning.enabled=False; for openai and chatgpt, False disables reasoning via reasoning.effort="none" (or the given reasoning_effort) without a summary; for llama.cpp, False sends chat_template_kwargs.enable_thinking=False)
@@ -185,17 +212,27 @@ def generate_with_schema(
 
         return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, extra_body=extra_body, send_stream_options=vendor_config.get("send_stream_options", True), tools=definitions, markdown=markdown)
 
-    elif vendor_prefix == "llama.cpp":
+    elif vendor_prefix in ("llama.cpp", "strata"):
+        # strata: shares this branch since it is also keyless; it differs in its
+        # endpoint (STRATA_HOST, see _strata_base_url()) and in requiring a model
+        # name (see fill_default_model()).
         # llama-server needs no API key and ignores the model name (it serves one model
         # at a time), so unlike OPENAI_COMPATIBLE_VENDORS there's no api_key_env and no
         # meaningful default_model - "local" is just a display placeholder.
+        if vendor_prefix == "strata":
+            fill_default_model(model)  # raises without a model name
         if not actual_model:
             actual_model = "local"
 
         # Respect OPENAI_BASE_URL if the user already set it; only fall back to the
-        # standard llama-server port when neither that nor an explicit "@" is given.
-        if "@" not in actual_model and "OPENAI_BASE_URL" not in os.environ:
-            actual_model = f"{actual_model}@http://localhost:8080/v1"
+        # server's standard local port when neither that nor an explicit "@" is given.
+        if "@" not in actual_model:
+            base_url = _strata_base_url() if vendor_prefix == "strata" else None
+            if base_url:
+                actual_model = f"{actual_model}@{base_url}"
+            elif "OPENAI_BASE_URL" not in os.environ:
+                port = "127.0.0.1:47831" if vendor_prefix == "strata" else "localhost:8080"
+                actual_model = f"{actual_model}@http://{port}/v1"
 
         return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, include_thoughts=include_thoughts, reasoning_effort=reasoning_effort, tools=definitions, extra_body=extra_body, markdown=markdown)
 
