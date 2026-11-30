@@ -78,7 +78,28 @@ Set your API key as an environment variable. For Gemini (default provider):
 export GEMINI_API_KEY="your-api-key-here"
 ```
 
-For other providers (OpenAI, Ollama, OpenRouter, Groq, X.AI, Cerebras), see [llm7shi/README.md](llm7shi/README.md#environment-setup) for complete environment setup instructions.
+For other providers, see the table below; for custom endpoints that take an API key, see [llm7shi/README.md](llm7shi/README.md#custom-openai-compatible-endpoints).
+
+### Vendor Prefixes
+
+The `compat` module, `Client` and the CLI pick the provider from the model's prefix (`vendor:model`). A bare `vendor:` uses that vendor's default model.
+
+| Prefix | Provider | Environment variables |
+|---|---|---|
+| `google:` | Gemini | `GEMINI_API_KEY` |
+| `openai:` | OpenAI | `OPENAI_API_KEY`; `OPENAI_BASE_URL` sends requests to a compatible server instead, without the key |
+| `chatgpt:` | ChatGPT plan | None (`llm7shi chatgpt login`, see [ChatGPT Plan](#chatgpt-plan)) |
+| `openrouter:` | OpenRouter | `OPENROUTER_API_KEY` |
+| `grok:` | X.AI | `XAI_API_KEY` |
+| `groq:` | Groq | `GROQ_API_KEY` |
+| `cerebras:` | Cerebras | `CEREBRAS_API_KEY` |
+| `sarashina:` | SB Intuitions Sarashina | `SARASHINA_API_KEY` |
+| `ollama:` | Ollama | `OLLAMA_HOST` (read by the `ollama` package) |
+| `llama.cpp:` | llama-server | `LLAMA_CPP_HOST` (`host[:port]`, port 9931 if omitted), then `OPENAI_BASE_URL`, else `http://localhost:9931/v1` |
+| `strata:` | Strata (model name required) | `STRATA_HOST` (`host[:port]`, port 47832 if omitted), then `OPENAI_BASE_URL`, else `http://127.0.0.1:47831/v1` |
+
+- Without a prefix, names starting with `gemini` go to Gemini and others to OpenAI; an empty model name uses Gemini.
+- For the OpenAI-compatible prefixes (all but `google:`, `chatgpt:` and `ollama:`), `model@base_url` (optionally `|API_KEY_ENV`) overrides the endpoint and any variable above.
 
 ### ChatGPT Plan
 
@@ -275,7 +296,7 @@ llm7shi models openrouter --free
 llm7shi chat openrouter:google/gemma-4-31b-it:free
 ```
 
-To translate with PLaMo 3 Translate on a llama-server (`--jinja`; `OPENAI_BASE_URL` or `-m` for another host), paragraph by paragraph with the previous pairs as history. The source language is detected and the target defaults to Japanese (`-t` to change it); output is plain text when redirected:
+To translate with PLaMo 3 Translate on a llama-server (`--jinja`; `LLAMA_CPP_HOST` or `-m` for another host), paragraph by paragraph with the previous pairs as history. The source language is detected and the target defaults to Japanese (`-t` to change it); output is plain text when redirected:
 
 ```bash
 llm7shi translate "La réunion a été reportée à lundi prochain."

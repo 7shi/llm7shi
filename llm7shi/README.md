@@ -136,13 +136,9 @@ Unified interface for OpenAI, Gemini, and Ollama APIs, enabling seamless switchi
 
 **Key Features**:
 - `generate_with_schema()` - Unified generation function
-- Vendor prefix support:
-  - Core providers: "openai:gpt-4.1-mini", "google:gemini-2.5-flash", "ollama:qwen3:4b"
-  - OpenAI-compatible: "openrouter:google/gemma-4-31b-it:free", "groq:llama-3.1-8b-instant", "grok:grok-4-1", "cerebras:llama3.1-8b", "sarashina:sarashina3-mini"
-  - Local llama-server: "llama.cpp:my-model" - the endpoint is taken from `LLAMA_CPP_HOST` (e.g. `192.168.x.y` → `http://192.168.x.y:9931/v1`, or `192.168.x.y:8080` with a port), then `OPENAI_BASE_URL`, else `http://localhost:9931/v1`
-  - Strata: "strata:my-model" - like `llama.cpp:` but the model name is required; the endpoint is taken from `STRATA_HOST` (e.g. `192.168.x.y` → `http://192.168.x.y:47832/v1`, or `192.168.x.y:8080` with a port), then `OPENAI_BASE_URL`, else `http://127.0.0.1:47831/v1`
+- Vendor prefixes (`openai:`, `google:`, `ollama:`, `llama.cpp:`, ...) - the list and the environment variables each one reads are in the root README's [Vendor Prefixes](../README.md#vendor-prefixes)
 - Base URL embedding support (e.g., "openai:model@http://localhost:8080/v1") - model name acts as client-side template identifier for llama-server
-- API key environment variable specification (e.g., "openai:model@http://proxy.com/v1|MY_PROXY_KEY")
+- API key environment variable specification (e.g., "openai:model@http://proxy.com/v1|MY_PROXY_KEY"), see [Custom OpenAI-Compatible Endpoints](#custom-openai-compatible-endpoints)
 - Secure defaults: Custom endpoints without an explicit `api_key_env` never send your real `OPENAI_API_KEY`
 - Backward compatible automatic API selection based on model name
 - Support for JSON schemas, Pydantic models, or plain text
@@ -388,7 +384,7 @@ response = generate_with_schema(
     model="sarashina:"  # SB Intuitions Sarashina, default model: sarashina3-mini
 )
 
-# Local llama.cpp server (defaults to http://localhost:9931/v1)
+# Local llama.cpp server (endpoint: see ../README.md#vendor-prefixes)
 response = generate_with_schema(
     contents=["Your prompt"],
     model="llama.cpp:my-model"
@@ -470,15 +466,7 @@ Each module:
 
 ## Environment Setup
 
-### Gemini API
-```bash
-export GEMINI_API_KEY="your-api-key"
-```
-
-### OpenAI API (for compat.py)
-```bash
-export OPENAI_API_KEY="your-api-key"
-```
+The environment variables each vendor prefix reads (API keys, `OLLAMA_HOST`, `LLAMA_CPP_HOST`, `STRATA_HOST`, `OPENAI_BASE_URL`) are listed in the root README's [Vendor Prefixes](../README.md#vendor-prefixes).
 
 ### Custom OpenAI-Compatible Endpoints
 For authenticated custom endpoints, set a custom environment variable:
@@ -491,35 +479,6 @@ Then use with: `model="openai:gpt-4@http://my-proxy.com/v1|MY_PROXY_KEY"`
 If the variable named by `|api_key_env` (or a pre-configured provider's, such as `OPENROUTER_API_KEY`) is unset or empty, a `ValueError` is raised before any request is sent.
 
 **Security Note**: When using `@base_url` without `|api_key_env`, the library sends a non-functional placeholder instead of your real `OPENAI_API_KEY`, to prevent accidentally leaking it to untrusted servers.
-
-### Local llama.cpp Server
-No API key needed. Point at a running `llama-server`:
-```bash
-# Defaults to http://localhost:9931/v1
-model="llama.cpp:my-model"
-
-# Or point elsewhere without the @ syntax (port 9931 if omitted)
-export LLAMA_CPP_HOST="192.168.x.y:8080"
-model="llama.cpp:my-model"
-```
-
-### OpenAI-Compatible Providers
-For pre-configured providers (OpenRouter, Groq, X.AI, Cerebras, Sarashina):
-```bash
-export OPENROUTER_API_KEY="your-openrouter-api-key"
-export GROQ_API_KEY="your-groq-api-key"
-export XAI_API_KEY="your-xai-api-key"
-export CEREBRAS_API_KEY="your-cerebras-api-key"
-export SARASHINA_API_KEY="your-sarashina-api-key"
-```
-
-Then use with vendor prefixes: `model="openrouter:"`, `model="groq:llama-3.3-70b"`, `model="grok:grok-4-1"`, `model="cerebras:llama3.1-8b"`, `model="sarashina:sarashina3-mini"`
-
-### ChatGPT Plan
-No API key. Install the `chatgpt` extra, sign in once, then use `model="chatgpt:<slug>"` (see `llm7shi models chatgpt`):
-```bash
-uv run llm7shi chatgpt login
-```
 
 ## Dependencies
 
