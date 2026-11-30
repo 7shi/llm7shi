@@ -352,7 +352,7 @@ def test_token_rates_excludes_cached_input():
     ("llama.cpp:", "llama.cpp:"),  # no fixed model to name
 ])
 def test_fill_default_model(model, expected):
-    from llm7shi.cli.chat import fill_default_model
+    from llm7shi.compat import fill_default_model
     assert fill_default_model(model) == expected
 
 

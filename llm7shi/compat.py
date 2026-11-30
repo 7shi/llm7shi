@@ -46,6 +46,34 @@ OPENAI_COMPATIBLE_VENDORS = {
     },
 }
 
+def fill_default_model(model: str) -> str:
+    """Return `vendor:name` with the vendor's default name filled in when `model`
+    is a bare `vendor:`; other names are returned unchanged.
+
+    Lets callers such as the chat CLI name the model actually used before the
+    first request.
+    """
+    vendor, sep, name = model.partition(":")
+    if not sep or name:
+        return model
+    if vendor in OPENAI_COMPATIBLE_VENDORS:
+        name = OPENAI_COMPATIBLE_VENDORS[vendor]["default_model"]
+    elif vendor == "google":
+        from .gemini import DEFAULT_MODEL as name
+    elif vendor == "openai":
+        from .openai import DEFAULT_MODEL as name
+    elif vendor == "ollama":
+        from .ollama import DEFAULT_MODEL as name
+    elif vendor == "chatgpt":
+        from .chatgpt import default_model
+        name = default_model()
+    else:
+        # llama.cpp: serves whatever model is loaded, so there is no name to show;
+        # unknown vendors are left for generate_with_schema() to reject
+        return model
+    return f"{vendor}:{name}"
+
+
 # Type alias for message content
 MessageContent = Union[List[str], List[Dict[str, str]]]
 
