@@ -13,7 +13,9 @@ OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
 # the column lines up regardless of how the API happens to order the list.
 _INPUT_ABBREV = [("image", "i"), ("file", "f"), ("audio", "a"), ("video", "v")]
 
-_OPENROUTER_HEADER = ("ID", "CONTEXT", "MAX_OUT", "IN$/M", "OUT$/M", "INPUT", "THINK", "TOOLS", "JSON", "EXPIRES")
+# ID comes last: IDs vary widely in length (a few outliers are twice the median), so
+# as the last column a long one only wraps its own row instead of widening every row
+_OPENROUTER_HEADER = ("CTX", "MAXO", "IN$/M", "OUT$/M", "IN", "RTJ", "EXPIRE", "ID")
 
 
 def fetch_openrouter_models(url: str = OPENROUTER_MODELS_URL) -> list[dict]:
@@ -61,26 +63,41 @@ def _think(model: dict) -> str:
         return "-"
     info = model.get("reasoning") or {}
     if info.get("mandatory"):
-        return "must"  # reasoning.enabled=False is ignored, so it always thinks
-    return "on" if info.get("default_enabled") else "opt"
+        return "M"  # must: reasoning.enabled=False is ignored, so it always thinks
+    return "D" if info.get("default_enabled") else "O"  # on by default / opt-in
+
+
+def _flags(model: dict) -> str:
+    """Think, tools and JSON support as one fixed-position letter each, like INPUT."""
+    params = model.get("supported_parameters") or []
+    tools = "T" if "tools" in params else "-"
+    # structured_outputs means json_schema is enforced; response_format alone may only be
+    # JSON mode, so schema= output is not guaranteed to match
+    json_ = "S" if "structured_outputs" in params else "J" if "response_format" in params else "-"
+    return _think(model) + tools + json_
+
+
+def _expires(date) -> str:
+    """YYYY-MM-DD as YYMMDD to keep the column narrow; anything else is shown as is."""
+    if not date:
+        return "-"
+    parts = date.split("-")
+    if len(parts) == 3 and len(parts[0]) == 4 and all(p.isdigit() for p in parts):
+        return parts[0][2:] + parts[1] + parts[2]
+    return date
 
 
 def _openrouter_row(model: dict) -> tuple[str, ...]:
-    params = model.get("supported_parameters") or []
     pricing = model.get("pricing") or {}
     return (
-        model["id"],
         _tokens(model.get("context_length")),
         _tokens((model.get("top_provider") or {}).get("max_completion_tokens")),
         _price(pricing.get("prompt")),
         _price(pricing.get("completion")),
         _inputs(model),
-        _think(model),
-        "yes" if "tools" in params else "-",
-        # structured_outputs means json_schema is enforced; response_format alone may only be
-        # JSON mode, so schema= output is not guaranteed to match
-        "schema" if "structured_outputs" in params else "mode" if "response_format" in params else "-",
-        model.get("expiration_date") or "-",  # free/preview models are retired on a schedule
+        _flags(model),
+        _expires(model.get("expiration_date")),  # free/preview models are retired on a schedule
+        model["id"],
     )
 
 
@@ -117,12 +134,12 @@ def format_openrouter_models(models: list[dict], free: bool = False) -> str:
         models = [m for m in models if _is_free(m)]
     rows = [_OPENROUTER_HEADER] + [_openrouter_row(m) for m in sorted(models, key=lambda m: m["id"])]
     widths = [max(len(r[i]) for r in rows) for i in range(len(_OPENROUTER_HEADER))]
-    # left-align the text columns (ID, INPUT, THINK, TOOLS, JSON, EXPIRES), right-align numbers
-    left = {0, 5, 6, 7, 8, 9}
+    # left-align the text columns (IN, RTJ, EXPIRE, ID), right-align numbers
+    left = {4, 5, 6, 7}
     lines = []
     for r in rows:
         cells = [c.ljust(w) if i in left else c.rjust(w) for i, (c, w) in enumerate(zip(r, widths))]
-        lines.append("  ".join(cells).rstrip())
+        lines.append(" ".join(cells).rstrip())
     return "\n".join(lines)
 
 
@@ -135,10 +152,11 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
         "openrouter",
         help="List OpenRouter models sorted by ID",
         description="List OpenRouter models sorted by ID. Prices are USD per 1M tokens. "
-                    "INPUT: non-text inputs (i=image f=file a=audio v=video). "
-                    "THINK: must=always reasons, on=reasons by default, opt=reasons when "
-                    "enabled, -=no reasoning. JSON: schema=structured outputs, "
-                    "mode=JSON mode only.",
+                    "CTX: context length. MAXO: max output tokens. IN: non-text inputs (i=image f=file a=audio v=video). "
+                    "RTJ: one letter each for reasoning (M=always reasons, D=reasons by "
+                    "default, O=reasons when enabled), tools (T) and JSON (S=structured "
+                    "outputs, J=JSON mode only); - means unsupported. "
+                    "EXPIRE: retirement date as YYMMDD.",
     )
     openrouter.add_argument("--free", action="store_true", help="Only show models whose ID ends with ':free', or text-output models whose input and output prices are both 0")
 

@@ -36,14 +36,14 @@ def _rows(text):
 
 def test_sorted_and_formatted():
     rows = _rows(format_openrouter_models(MODELS))
-    assert [r[0] for r in rows] == ["a/model:free", "openrouter/auto", "z/paid"]
-    assert rows[0] == ["a/model:free", "33K", "-", "0", "0", "-", "on", "-", "mode", "-"]
-    assert rows[1] == ["openrouter/auto", "2M", "-", "var", "var", "-", "-", "-", "-", "-"]
-    assert rows[2] == ["z/paid", "1M", "128K", "3.00", "15.00", "iv", "must", "yes", "schema", "2026-12-31"]
+    assert [r[-1] for r in rows] == ["a/model:free", "openrouter/auto", "z/paid"]
+    assert rows[0] == ["33K", "-", "0", "0", "-", "D-J", "-", "a/model:free"]
+    assert rows[1] == ["2M", "-", "var", "var", "-", "---", "-", "openrouter/auto"]
+    assert rows[2] == ["1M", "128K", "3.00", "15.00", "iv", "MTS", "261231", "z/paid"]
 
 
 def test_free_filter():
-    assert [r[0] for r in _rows(format_openrouter_models(MODELS, free=True))] == ["a/model:free"]
+    assert [r[-1] for r in _rows(format_openrouter_models(MODELS, free=True))] == ["a/model:free"]
 
 
 EXTRA = [
@@ -61,7 +61,7 @@ def test_free_filter_suffix_or_price():
     # a ":free" suffix or zero prices is enough; models without pricing or with
     # non-text output (billed outside the token prices) are excluded
     rows = _rows(format_openrouter_models(MODELS + EXTRA, free=True))
-    assert [r[0] for r in rows] == ["a/model:free", "b/zero", "c/priced:free"]
+    assert [r[-1] for r in rows] == ["a/model:free", "b/zero", "c/priced:free"]
 
 
 def test_free_warns_on_priced_suffix(capsys):
