@@ -5,7 +5,7 @@ Tests for the `llm7shi models` CLI (no network: fetch_openrouter_models is mocke
 from unittest.mock import patch
 
 from llm7shi.cli import main
-from llm7shi.cli.models import format_openrouter_models
+from llm7shi.cli.models import format_chatgpt_models, format_openrouter_models
 
 MODELS = [
     {
@@ -76,3 +76,9 @@ def test_cli_dispatch(capsys):
         assert main(["models", "openrouter", "--free"]) == 0
     out = capsys.readouterr().out
     assert "a/model:free" in out and "z/paid" not in out
+
+
+def test_chatgpt_format():
+    # server order is kept; the name column is padded so IDs line up, a missing name shows "-"
+    text = format_chatgpt_models([{"slug": "m-1", "display_name": "M One"}, {"slug": "m-2"}])
+    assert text.splitlines() == ["NAME     ID", "M One    m-1", "-        m-2"]

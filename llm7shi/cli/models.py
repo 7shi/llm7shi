@@ -143,6 +143,13 @@ def format_openrouter_models(models: list[dict], free: bool = False) -> str:
     return "\n".join(lines)
 
 
+def format_chatgpt_models(models: list[dict]) -> str:
+    # ID last, as in the OpenRouter table; the wider gap suits a two-column list
+    rows = [("NAME", "ID")] + [(m.get("display_name") or "-", m["slug"]) for m in models]
+    width = max(len(name) for name, _ in rows)
+    return "\n".join(f"{name.ljust(width)}    {slug}" for name, slug in rows)
+
+
 def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     parser = argparse.ArgumentParser(prog=prog, description="List the models a provider offers")
     # one subparser per provider: listing options such as --free are provider-specific
@@ -179,8 +186,7 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
         except Exception as e:  # ImportError (extra missing) or ChatGPTError: one line, not a traceback
             print(f"Error: {e}", file=sys.stderr)
             return 1
-        for m in models:
-            print(f"{m['slug']:30} {m.get('display_name', '')}".rstrip())
+        print(format_chatgpt_models(models))
         return 0
 
     if args.provider == "openrouter":
