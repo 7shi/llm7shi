@@ -63,8 +63,8 @@ def _think(model: dict) -> str:
         return "-"
     info = model.get("reasoning") or {}
     if info.get("mandatory"):
-        return "M"  # must: reasoning.enabled=False is ignored, so it always thinks
-    return "D" if info.get("default_enabled") else "O"  # on by default / opt-in
+        return "M"  # mandatory: reasoning.enabled=False is ignored, so it always thinks
+    return "D" if info.get("default_enabled") else "O"  # on by default / optional
 
 
 def _flags(model: dict) -> str:
@@ -160,9 +160,10 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
         help="List OpenRouter models sorted by ID",
         description="List OpenRouter models sorted by ID. Prices are USD per 1M tokens. "
                     "CTX: context length. MAXO: max output tokens. IN: non-text inputs (i=image f=file a=audio v=video). "
-                    "RTJ: one letter each for reasoning (M=always reasons, D=reasons by "
-                    "default, O=reasons when enabled), tools (T) and JSON (S=structured "
-                    "outputs, J=JSON mode only); - means unsupported. "
+                    "RTJ: one letter each for reasoning (M=mandatory: always reasons, "
+                    "D=default: reasons unless disabled, O=optional: reasons when enabled), "
+                    "tools (T=tools) and JSON (S=schema: structured outputs, J=JSON mode "
+                    "only); - means unsupported. "
                     "EXPIRE: retirement date as YYMMDD.",
     )
     openrouter.add_argument("--free", action="store_true", help="Only show models whose ID ends with ':free', or text-output models whose input and output prices are both 0")

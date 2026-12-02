@@ -284,7 +284,7 @@ Lists the models a provider offers, to pick a value for the `model` argument. Su
 **Documentation**: [cli/models.md](cli/models.md)
 
 **Key Features**:
-- `format_openrouter_models(models, free=False)` - Table sorted by ID: context, max output, USD per 1M tokens, non-text inputs, reasoning (`must`/`on`/`opt`), tool calling, structured outputs (`schema`/`mode`), expiration date
+- `format_openrouter_models(models, free=False)` - Table sorted by ID with the ID last: context, max output, USD per 1M tokens, non-text inputs, `RTJ` flags (reasoning `M`/`D`/`O`, tools `T`, JSON `S`/`J`), expiration date as `YYMMDD`
 - `--free` limits the list to IDs ending with `:free` or text-output models whose input and output prices (`IN$/M`, `OUT$/M`) are both 0; a `:free` ID with a nonzero price is listed with a warning on stderr:
   ```bash
   uv run llm7shi models openrouter [--free]
