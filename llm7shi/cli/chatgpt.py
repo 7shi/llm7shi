@@ -63,6 +63,11 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
         return 1
 
     out = sys.stdout
+    if args.command in ("login", "logout"):
+        # the cached model list belongs to the previous account; it holds no account
+        # identifier (those stay encrypted in chatgpt.json), so drop it instead
+        from .models import clear_cache
+        clear_cache("chatgpt")
     try:
         if args.command == "login":
             auth = chatgpt.login(browser=not args.url, consent=args.consent, out=out)

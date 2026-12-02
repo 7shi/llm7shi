@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Model list cache** - `llm7shi models` reuses the list fetched within the last hour (stored in `~/.cache/llm7shi/`, shown on the first line with the fetch time); `--refresh` fetches it again, and `llm7shi chatgpt login`/`logout` clear the ChatGPT list
+
 ### Changed
 - **`llm7shi models openrouter` output** - Narrower table: reasoning, tools and JSON support are merged into a three-letter `RTJ` column, `EXPIRE` shows dates as `YYMMDD`, and the ID moves to the last column so only unusually long IDs wrap
 - **`llm7shi models chatgpt` output** - Shows a header and lists the name before the ID, matching the OpenRouter table

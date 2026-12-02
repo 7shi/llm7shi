@@ -279,7 +279,7 @@ The `llm7shi` command, installed via `pyproject.toml [project.scripts]`. `python
 - `main()` can be pointed at directly as a downstream project's own console script, e.g. `usage = "llm7shi.cli.usage:main"`
 
 #### [cli/models.py](cli/models.py) - Provider Model Listing
-Lists the models a provider offers, to pick a value for the `model` argument. Supports OpenRouter, fetched live from its public API (no API key needed), and the ChatGPT plan (after `llm7shi chatgpt login`).
+Lists the models a provider offers, to pick a value for the `model` argument. Supports OpenRouter, fetched from its public API (no API key needed), and the ChatGPT plan (after `llm7shi chatgpt login`). Lists are cached for an hour in `$XDG_CACHE_HOME/llm7shi/` (default `~/.cache/llm7shi/`); the first output line shows the fetch time and cache file.
 
 **Documentation**: [cli/models.md](cli/models.md)
 
@@ -289,10 +289,11 @@ Lists the models a provider offers, to pick a value for the `model` argument. Su
   ```bash
   uv run llm7shi models openrouter [--free]
   ```
-- `chatgpt` prints the plan's model slugs and display names in server order:
+- `chatgpt` prints the plan's model names and slugs in server order:
   ```bash
   uv run llm7shi models chatgpt
   ```
+- `--refresh` fetches again even when the cached list is less than an hour old; `llm7shi chatgpt login`/`logout` clear the ChatGPT cache
 
 #### [cli/chatgpt.py](cli/chatgpt.py) - ChatGPT Sign-In
 **Documentation**: [cli/chatgpt.md](cli/chatgpt.md)

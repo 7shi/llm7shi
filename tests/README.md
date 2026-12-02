@@ -111,7 +111,7 @@ Unit tests for the stateful Client implementation in `llm7shi/client.py`.
 #### [test_cli.py](test_cli.py) - Command-Line Entry Point Tests
 Unit tests for the `llm7shi` command in `llm7shi/cli/__init__.py`.
 
-**Key Features**: `--version` printing the package version, and `usage -h` naming the command as `llm7shi usage`.
+**Key Features**: `--version` printing the package version, `usage -h` naming the command as `llm7shi usage`, and exiting quietly when stdout is closed early (run as a subprocess).
 
 #### [test_cli_chat.py](test_cli_chat.py) - Chat Command Tests
 Unit tests for `llm7shi chat` in `llm7shi/cli/chat.py`, with generation mocked and input fed until a simulated Ctrl+D.
@@ -121,7 +121,7 @@ Unit tests for `llm7shi chat` in `llm7shi/cli/chat.py`, with generation mocked a
 #### [test_cli_models.py](test_cli_models.py) - Model Listing Command Tests
 Unit tests for `llm7shi models` in `llm7shi/cli/models.py`, with the OpenRouter fetch mocked.
 
-**Key Features**: Sorting by ID and column formatting (token counts, prices including router `var`, input abbreviations, reasoning and structured-output flags), `--free` filtering, and dispatch from the `llm7shi` command.
+**Key Features**: Sorting by ID and column formatting (token counts, prices including router `var`, input abbreviations, the `RTJ` flags, `YYMMDD` expiry), `--free` filtering, the ChatGPT name/ID list, the model-list cache (reuse within the TTL, `--refresh`, broken files, the header line, clearing on ChatGPT login/logout), and dispatch from the `llm7shi` command.
 
 ## Running Tests
 
@@ -198,6 +198,9 @@ Each test file follows a consistent pattern:
 4. **Test Classes**: Grouped by functionality for better organization
 5. **Test Methods**: Individual test cases with descriptive names
 6. **Assertions**: Comprehensive validation of outputs and side effects
+
+### Shared Fixtures
+[conftest.py](conftest.py) points `XDG_CACHE_HOME` at a temporary directory for every test, so the `llm7shi models` cache written with mocked data never lands in the real `~/.cache`.
 
 ### Test Naming Convention
 - Test files: `test_{module_name}.py`

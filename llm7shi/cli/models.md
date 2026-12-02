@@ -37,3 +37,23 @@ with a model (reasoning control, structured output, tools) plus the practical
 limits for choosing one (context, output length, price, input types, expiration).
 Descriptions, tokenizer, benchmarks, and the detailed pricing breakdown are left
 out to keep one model per line.
+
+### Caching the Lists
+**Problem**: Picking a model usually means running the command several times in
+a row (with and without `--free`, after checking a name), and each run fetched
+the full list again: about 1 MB from OpenRouter, and a request on the user's
+ChatGPT plan.
+
+**Solution**: Cache each provider's list for an hour under `$XDG_CACHE_HOME`
+(the XDG directory for data that can be fetched again, alongside the config and
+state directories used for credentials and usage logs). OpenRouter is cached
+unfiltered so `--free` reuses it. `--refresh` bypasses the cache, and a failed
+fetch is an error rather than a fallback to a stale copy, so what is shown is
+never older than the TTL. The header line, in the same shape as `llm7shi usage
+show`, tells where the file is and how old the list is.
+
+The ChatGPT list depends on the signed-in account, but the cache cannot record
+which one: the account's identifiers are kept encrypted in `chatgpt.json`, and
+copying them into a plain cache file would undo that. Instead
+`llm7shi chatgpt login` and `logout` delete the ChatGPT cache, so a list from
+the previous account is not shown for the rest of the hour.

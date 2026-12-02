@@ -1,13 +1,23 @@
 """List the models a provider offers, to pick a value for the `model` argument.
 
-Run with: uv run llm7shi models openrouter [--free]
+Run with: uv run llm7shi models openrouter [--free] [--refresh]
 """
 import argparse
 import json
+import os
 import sys
+import time
 import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+from ..usage import _display_path
 
 OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
+
+# Long enough that repeated runs while picking a model reuse one fetch, short enough
+# that the weekly-changing free tier is never far behind.
+CACHE_TTL = 3600
 
 # Non-text input modalities, abbreviated to one letter each in a fixed order so
 # the column lines up regardless of how the API happens to order the list.
@@ -20,10 +30,46 @@ _OPENROUTER_HEADER = ("CTX", "MAXO", "IN$/M", "OUT$/M", "IN", "RTJ", "EXPIRE", "
 
 def fetch_openrouter_models(url: str = OPENROUTER_MODELS_URL) -> list[dict]:
     """Fetch the public model list (no API key needed)."""
-    # fetched on every run: the free tier changes week to week, so a cached copy goes
-    # stale; urllib rather than requests to avoid a dependency for a single GET
+    # urllib rather than requests to avoid a dependency for a single GET
     with urllib.request.urlopen(url) as res:
         return json.load(res)["data"]
+
+
+def cache_path(provider: str) -> Path:
+    """`$XDG_CACHE_HOME/llm7shi/models-<provider>.json`, or under `~/.cache`."""
+    base = Path(os.environ["XDG_CACHE_HOME"]) if os.environ.get("XDG_CACHE_HOME") else Path.home() / ".cache"
+    return base / "llm7shi" / f"models-{provider}.json"
+
+
+def load_models(provider: str, fetch, refresh: bool = False) -> tuple[list[dict], float, Path]:
+    """(models, fetch time as epoch seconds, cache path); fetches only when the cache is
+    missing, unreadable, older than CACHE_TTL or refresh is set. Fetch errors propagate."""
+    path = cache_path(provider)
+    if not refresh:
+        try:
+            cached = json.loads(path.read_text(encoding="utf-8"))
+            # the fetch time is stored in the file rather than taken from its mtime, so a
+            # copied or touched file is not mistaken for a fresh one
+            if 0 <= time.time() - cached["fetched_at"] < CACHE_TTL:
+                return cached["models"], cached["fetched_at"], path
+        except (OSError, ValueError, KeyError, TypeError):
+            pass  # a broken cache is just a miss
+    models = fetch()
+    fetched_at = time.time()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps({"fetched_at": fetched_at, "models": models}), encoding="utf-8")
+    os.replace(tmp, path)  # never leave a half-written cache for a concurrent run to read
+    return models, fetched_at, path
+
+
+def clear_cache(provider: str) -> None:
+    cache_path(provider).unlink(missing_ok=True)
+
+
+def _cache_header(fetched_at: float, path: Path) -> str:
+    # same shape as `llm7shi usage show`; the time also tells how old the list is
+    return f"# {datetime.fromtimestamp(fetched_at):%Y/%m/%d %H:%M} | {_display_path(path)}"
 
 
 def _tokens(n) -> str:
@@ -168,30 +214,41 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     )
     openrouter.add_argument("--free", action="store_true", help="Only show models whose ID ends with ':free', or text-output models whose input and output prices are both 0")
 
-    sub.add_parser(
+    chatgpt_parser = sub.add_parser(
         "chatgpt",
         help="List the models your ChatGPT plan offers (after 'llm7shi chatgpt login')",
         description="List the models your ChatGPT plan offers, in server order; pass the "
                     "slug as chatgpt:<slug>. Requires 'llm7shi chatgpt login'.",
     )
 
+    refresh_help = f"Fetch the list even if the cached copy is less than {CACHE_TTL // 60} minutes old"
+    for p in (openrouter, chatgpt_parser):
+        p.add_argument("--refresh", action="store_true", help=refresh_help)
+
     args = parser.parse_args(argv)
 
     if args.provider == "chatgpt":
         # the same filtered, server-ordered list that picks the default for an empty
         # "chatgpt:" model, so what is listed is what a request can use; the slugs
-        # depend on the signed-in account, hence no static table
+        # depend on the signed-in account, hence no static table (and the cache is
+        # cleared on login/logout)
         try:
             from .. import chatgpt
-            models = chatgpt.list_models()
+            models, fetched_at, path = load_models("chatgpt", chatgpt.list_models, args.refresh)
         except Exception as e:  # ImportError (extra missing) or ChatGPTError: one line, not a traceback
             print(f"Error: {e}", file=sys.stderr)
             return 1
+        print(_cache_header(fetched_at, path))
         print(format_chatgpt_models(models))
         return 0
 
     if args.provider == "openrouter":
-        models = fetch_openrouter_models()
+        try:
+            models, fetched_at, path = load_models("openrouter", fetch_openrouter_models, args.refresh)
+        except Exception as e:  # network or HTTP error: one line, not a traceback
+            print(f"Error: {e}", file=sys.stderr)
+            return 1
+        print(_cache_header(fetched_at, path))
         print(format_openrouter_models(models, free=args.free))
         if args.free:
             # listed anyway (the suffix may be right and the price stale), but flagged

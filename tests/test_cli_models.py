@@ -2,10 +2,11 @@
 Tests for the `llm7shi models` CLI (no network: fetch_openrouter_models is mocked).
 """
 
-from unittest.mock import patch
+import json
+from unittest.mock import Mock, patch
 
 from llm7shi.cli import main
-from llm7shi.cli.models import format_chatgpt_models, format_openrouter_models
+from llm7shi.cli.models import CACHE_TTL, cache_path, format_chatgpt_models, format_openrouter_models, load_models
 
 MODELS = [
     {
@@ -31,7 +32,7 @@ MODELS = [
 
 
 def _rows(text):
-    return [line.split() for line in text.splitlines()[1:]]
+    return [line.split() for line in text.splitlines()[1:] if not line.startswith("#")]
 
 
 def test_sorted_and_formatted():
@@ -82,3 +83,66 @@ def test_chatgpt_format():
     # server order is kept; the name column is padded so IDs line up, a missing name shows "-"
     text = format_chatgpt_models([{"slug": "m-1", "display_name": "M One"}, {"slug": "m-2"}])
     assert text.splitlines() == ["NAME     ID", "M One    m-1", "-        m-2"]
+
+
+def test_cache_location(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    assert cache_path("openrouter") == tmp_path / "llm7shi" / "models-openrouter.json"
+
+
+def test_cache_reused_until_ttl_or_refresh():
+    fetch = Mock(return_value=MODELS)
+    models, fetched_at, path = load_models("openrouter", fetch)
+    assert models == MODELS and fetch.call_count == 1 and path.exists()
+
+    assert load_models("openrouter", fetch)[1] == fetched_at  # fresh: no fetch
+    assert fetch.call_count == 1
+
+    load_models("openrouter", fetch, refresh=True)
+    assert fetch.call_count == 2
+
+    # the stored fetch time decides, not the file's mtime
+    data = json.loads(path.read_text())
+    data["fetched_at"] -= CACHE_TTL + 1
+    path.write_text(json.dumps(data))
+    load_models("openrouter", fetch)
+    assert fetch.call_count == 3
+
+
+def test_broken_cache_is_refetched():
+    path = cache_path("openrouter")
+    path.parent.mkdir(parents=True)
+    path.write_text("{not json")
+    fetch = Mock(return_value=MODELS)
+    assert load_models("openrouter", fetch)[0] == MODELS
+    assert fetch.call_count == 1
+
+
+def test_fetch_error_is_one_line_and_keeps_cache(capsys):
+    with patch("llm7shi.cli.models.fetch_openrouter_models", side_effect=OSError("offline")):
+        assert main(["models", "openrouter"]) == 1
+    assert capsys.readouterr().err == "Error: offline\n"
+    assert not cache_path("openrouter").exists()
+
+
+def test_cli_prints_cache_header(capsys):
+    with patch("llm7shi.cli.models.fetch_openrouter_models", return_value=MODELS) as fetch:
+        assert main(["models", "openrouter"]) == 0
+        assert main(["models", "openrouter"]) == 0
+    assert fetch.call_count == 1
+    first = capsys.readouterr().out.splitlines()[0]
+    assert first.startswith("# ") and first.endswith(f"| {cache_path('openrouter')}")
+
+
+def test_chatgpt_login_logout_clear_cache():
+    # the list depends on the signed-in account; login is stopped right away by an error
+    from llm7shi import chatgpt
+
+    path = cache_path("chatgpt")
+    for command in ("login", "logout"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}")
+        with patch("llm7shi.chatgpt.logout", return_value=True), \
+             patch("llm7shi.chatgpt.login", side_effect=chatgpt.ChatGPTError("stop")):
+            main(["chatgpt", command])
+        assert not path.exists()
