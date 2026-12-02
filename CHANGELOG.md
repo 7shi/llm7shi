@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-03
+
 ### Added
 - **Model list cache** - `llm7shi models` reuses the list fetched within the last hour (stored in `~/.cache/llm7shi/`, shown on the first line with the fetch time); `--refresh` fetches it again, and `llm7shi chatgpt login`/`logout` clear the ChatGPT list
 
