@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **`llm7shi models openrouter` output** - Narrower table: reasoning, tools and JSON support are merged into a three-letter `RTJ` column, `EXPIRE` shows dates as `YYMMDD`, and the ID moves to the last column so only unusually long IDs wrap
 
+### Fixed
+- **Piping `llm7shi` output into `head` and similar** - Stops quietly when the reader closes early instead of printing a `BrokenPipeError` message
+
 ## [0.31.0] - 2026-11-30
 
 ### Added

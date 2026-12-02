@@ -3,6 +3,7 @@
 Run with: uv run llm7shi <command> [args]
 """
 import argparse
+import os
 import sys
 
 from .. import __version__
@@ -10,6 +11,24 @@ from ..terminal import render_file
 
 
 def main(argv=None):
+    try:
+        try:
+            return _main(argv)
+        finally:
+            # flush here so buffered output (one big print, or argparse's help before
+            # SystemExit) fails inside this try rather than at interpreter exit
+            sys.stdout.flush()
+    except BrokenPipeError:
+        # the reader closed early (e.g. `llm7shi models openrouter | head`): stop quietly
+        # instead of a traceback. stdout is pointed at devnull because the interpreter
+        # flushes it again at exit, which would raise and print "Exception ignored ..."
+        # (recipe from the Python docs, "Note on SIGPIPE").
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+        return 1
+
+
+def _main(argv):
     argv = sys.argv[1:] if argv is None else list(argv)
 
     # "usage", "models", "chat", "translate", "ocr" and "chatgpt" own their argparse CLIs (see usage.py
