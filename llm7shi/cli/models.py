@@ -1,6 +1,6 @@
 """List the models a provider offers, to pick a value for the `model` argument.
 
-Run with: uv run llm7shi models {openrouter [--free],openai,chatgpt} [--refresh]
+Run with: uv run llm7shi models {openrouter [--free],openai,google,chatgpt} [--refresh]
 """
 import argparse
 import json
@@ -48,6 +48,15 @@ def fetch_openai_models() -> list[dict]:
     return [m.model_dump() for m in client.models.list()]
 
 
+def fetch_google_models() -> list[dict]:
+    """List the Gemini API models GEMINI_API_KEY can use."""
+    # the client google: requests use, so the list is for the same key
+    from ..gemini import _get_client
+
+    # the pager fetches every page; exclude_none keeps the cache file small
+    return [m.model_dump(mode="json", exclude_none=True) for m in _get_client().models.list()]
+
+
 def cache_path(provider: str) -> Path:
     """`$XDG_CACHE_HOME/llm7shi/models-<provider>.json`, or under `~/.cache`."""
     base = Path(os.environ["XDG_CACHE_HOME"]) if os.environ.get("XDG_CACHE_HOME") else Path.home() / ".cache"
@@ -88,9 +97,11 @@ def _cache_header(fetched_at: float, path: Path) -> str:
 def _tokens(n) -> str:
     if n is None:
         return "-"
-    for unit in (1_000_000, 1 << 20):  # providers use both 1M and 1MiB contexts
+    # providers use both decimal and binary sizes; an exact multiple of either is shown
+    # by its usual name (65536 as 64K, not 66K), anything else is rounded
+    for unit, suffix in ((1_000_000, "M"), (1 << 20, "M"), (1000, "K"), (1 << 10, "K")):
         if n >= unit and n % unit == 0:
-            return f"{n // unit}M"
+            return f"{n // unit}{suffix}"
     if n >= 1000:
         return f"{round(n / 1000)}K"
     return str(n)
@@ -230,6 +241,39 @@ def format_openai_models(models: list[dict]) -> str:
     return "\n".join(f"{created.ljust(width)} {model_id}" for created, model_id in rows)
 
 
+def _generates(model: dict) -> str:
+    """Y if google: can call the model, which it does through generateContent.
+
+    Live, embedding and other models that lack it are listed anyway (as with OpenAI's
+    non-chat models) but marked, since a google: request to them fails.
+    """
+    actions = model.get("supported_actions")
+    if actions is None:
+        return "?"  # not reported
+    return "Y" if "generateContent" in actions else "-"
+
+
+def format_google_models(models: list[dict]) -> str:
+    # sorted by ID and ID last, as in the other tables; the display name goes before it
+    # because names contain spaces. The "models/" prefix is dropped: google:<id> takes
+    # the bare ID.
+    rows = [("CTX", "MAXO", "GEN", "NAME", "ID")] + [
+        (
+            _tokens(m.get("input_token_limit")),
+            _tokens(m.get("output_token_limit")),
+            _generates(m),
+            m.get("display_name") or "-",
+            m["name"].removeprefix("models/"),
+        )
+        for m in sorted(models, key=lambda m: m["name"])
+    ]
+    widths = [max(len(r[i]) for r in rows) for i in range(4)]
+    return "\n".join(
+        f"{r[0].rjust(widths[0])} {r[1].rjust(widths[1])} {r[2].ljust(widths[2])} {r[3].ljust(widths[3])} {r[4]}"
+        for r in rows
+    )
+
+
 def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     parser = argparse.ArgumentParser(prog=prog, description="List the models a provider offers")
     # one subparser per provider: listing options such as --free are provider-specific
@@ -257,6 +301,16 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
                     "OPENAI_BASE_URL is ignored.",
     )
 
+    google_parser = sub.add_parser(
+        "google",
+        help="List Gemini API models sorted by ID (needs GEMINI_API_KEY)",
+        description="List the models GEMINI_API_KEY can use, sorted by ID; pass the ID as "
+                    "google:<id>. Includes non-chat models (embeddings, images, video). "
+                    "CTX: input token limit. MAXO: output token limit. GEN: Y if the model "
+                    "supports generateContent, which google: requests use (- means it does "
+                    "not, e.g. Live or embedding models; ? means not reported).",
+    )
+
     chatgpt_parser = sub.add_parser(
         "chatgpt",
         help="List the models your ChatGPT plan offers (after 'llm7shi chatgpt login')",
@@ -265,7 +319,7 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     )
 
     refresh_help = f"Fetch the list even if the cached copy is less than {CACHE_TTL // 60} minutes old"
-    for p in (openrouter, openai_parser, chatgpt_parser):
+    for p in (openrouter, openai_parser, google_parser, chatgpt_parser):
         p.add_argument("--refresh", action="store_true", help=refresh_help)
 
     args = parser.parse_args(argv)
@@ -283,6 +337,16 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
             return 1
         print(_cache_header(fetched_at, path))
         print(format_chatgpt_models(models))
+        return 0
+
+    if args.provider == "google":
+        try:
+            models, fetched_at, path = load_models("google", fetch_google_models, args.refresh)
+        except Exception as e:  # missing key, auth or network error: one line, not a traceback
+            print(f"Error: {e}", file=sys.stderr)
+            return 1
+        print(_cache_header(fetched_at, path))
+        print(format_google_models(models))
         return 0
 
     if args.provider == "openai":

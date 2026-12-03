@@ -27,12 +27,13 @@ A `:free` ID with a nonzero price should not
 exist, so it is still listed but warned about after the table rather than
 silently trusted or dropped.
 
-### OpenAI API
-**Problem**: `openai:<id>` accepts any ID the API key can use, including the
-account's fine-tuned models, which no public list shows.
+### OpenAI and Gemini APIs
+**Problem**: `openai:<id>` and `google:<id>` accept any ID the API key can use,
+and what that covers is known only to the API: OpenAI's includes the account's
+fine-tuned models, which no public list shows.
 
-**Solution**: List what the API itself reports for the key (`GET /v1/models`),
-rather than a static table that could not include them.
+**Solution**: List what each API itself reports for the key, rather than a static
+table that could not include them.
 
 ### Choosing Columns for llm7shi Callers
 **Problem**: Each model record has around twenty fields; printing them all is

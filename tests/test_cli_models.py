@@ -9,7 +9,8 @@ from llm7shi.cli import main
 from datetime import datetime
 
 from llm7shi.cli.models import (
-    CACHE_TTL, cache_path, fetch_openai_models, format_chatgpt_models, format_openai_models,
+    CACHE_TTL, cache_path, fetch_google_models, fetch_openai_models, format_chatgpt_models, format_google_models,
+    format_openai_models,
     format_openrouter_models, load_models,
 )
 
@@ -43,7 +44,7 @@ def _rows(text):
 def test_sorted_and_formatted():
     rows = _rows(format_openrouter_models(MODELS))
     assert [r[-1] for r in rows] == ["a/model:free", "openrouter/auto", "z/paid"]
-    assert rows[0] == ["33K", "-", "0", "0", "-", "D-J", "-", "a/model:free"]
+    assert rows[0] == ["32K", "-", "0", "0", "-", "D-J", "-", "a/model:free"]
     assert rows[1] == ["2M", "-", "var", "var", "-", "---", "-", "openrouter/auto"]
     assert rows[2] == ["1M", "128K", "3.00", "15.00", "iv", "MTS", "261231", "z/paid"]
 
@@ -127,6 +128,44 @@ def test_openai_cli(capsys):
         assert main(["models", "openai"]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines[0].endswith(f"| {cache_path('openai')}") and lines[-1].endswith(" gpt-x")
+
+
+def test_google_format():
+    # sorted by ID with the ID last and "models/" dropped; missing limits/names show "-"
+    text = format_google_models([
+        {"name": "models/gemini-z", "display_name": "Gemini Z", "input_token_limit": 1048576,
+         "output_token_limit": 65536, "supported_actions": ["generateContent", "countTokens"]},
+        {"name": "models/embed-a", "supported_actions": ["embedContent"]},
+        {"name": "models/live-b", "input_token_limit": 131072, "output_token_limit": 8192},
+    ])
+    assert text.splitlines() == [
+        " CTX MAXO GEN NAME     ID",
+        "   -    - -   -        embed-a",
+        "  1M  64K Y   Gemini Z gemini-z",
+        "128K   8K ?   -        live-b",
+    ]
+
+
+def test_tokens_decimal_and_binary():
+    from llm7shi.cli.models import _tokens
+    assert [_tokens(n) for n in (None, 1, 1000, 1024, 7168, 32768, 128000, 131072, 200000, 1048576, 2000000, 12345)] == \
+        ["-", "1", "1K", "1K", "7K", "32K", "128K", "128K", "200K", "1M", "2M", "12K"]
+
+
+def test_google_fetch_uses_gemini_client():
+    model = Mock()
+    model.model_dump.return_value = {"name": "models/gemini-x"}
+    with patch("llm7shi.gemini._get_client") as get_client:
+        get_client.return_value.models.list.return_value = [model]
+        assert fetch_google_models() == [{"name": "models/gemini-x"}]
+    model.model_dump.assert_called_once_with(mode="json", exclude_none=True)
+
+
+def test_google_cli(capsys):
+    with patch("llm7shi.cli.models.fetch_google_models", return_value=[{"name": "models/gemini-x"}]):
+        assert main(["models", "google"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].endswith(f"| {cache_path('google')}") and lines[-1].endswith(" gemini-x")
 
 
 def test_cache_location(monkeypatch, tmp_path):

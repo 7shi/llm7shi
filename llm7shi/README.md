@@ -279,7 +279,7 @@ The `llm7shi` command, installed via `pyproject.toml [project.scripts]`. `python
 - `main()` can be pointed at directly as a downstream project's own console script, e.g. `usage = "llm7shi.cli.usage:main"`
 
 #### [cli/models.py](cli/models.py) - Provider Model Listing
-Lists the models a provider offers, to pick a value for the `model` argument. Supports OpenRouter, fetched from its public API (no API key needed), the OpenAI API (with `OPENAI_API_KEY`), and the ChatGPT plan (after `llm7shi chatgpt login`). Lists are cached for an hour in `$XDG_CACHE_HOME/llm7shi/` (default `~/.cache/llm7shi/`); the first output line shows the fetch time and cache file.
+Lists the models a provider offers, to pick a value for the `model` argument. Supports OpenRouter, fetched from its public API (no API key needed), the OpenAI API (with `OPENAI_API_KEY`), the Gemini API (with `GEMINI_API_KEY`), and the ChatGPT plan (after `llm7shi chatgpt login`). Lists are cached for an hour in `$XDG_CACHE_HOME/llm7shi/` (default `~/.cache/llm7shi/`); the first output line shows the fetch time and cache file.
 
 **Documentation**: [cli/models.md](cli/models.md)
 
@@ -292,6 +292,10 @@ Lists the models a provider offers, to pick a value for the `model` argument. Su
 - `openai` prints the models `OPENAI_API_KEY` can use at api.openai.com (fine-tuned ones included), sorted by ID with the creation date; `OPENAI_BASE_URL` is ignored:
   ```bash
   uv run llm7shi models openai
+  ```
+- `google` prints the models `GEMINI_API_KEY` can use, sorted by ID with the input/output token limits, whether `google:` can call it (`GEN`: `Y` if it supports `generateContent`), and display name; the ID is what goes after `google:`:
+  ```bash
+  uv run llm7shi models google
   ```
 - `chatgpt` prints the plan's model names and slugs in server order:
   ```bash
