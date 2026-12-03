@@ -38,6 +38,9 @@ _client = None
 def _get_client():
     global _client
     if _client is None:
+        # Current SDKs read GOOGLE_API_KEY, then GEMINI_API_KEY, when api_key is None,
+        # so this explicit read only makes GEMINI_API_KEY win when both are set.
+        # Kept as is: dropping it would change which key is used.
         _client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
     return _client
 
