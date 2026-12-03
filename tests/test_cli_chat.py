@@ -349,7 +349,7 @@ def test_prompt_with_bash_rejected(capsys):
     # -p reads no input, so a command could never be confirmed
     with pytest.raises(SystemExit) as e:
         main(["chat", "--bash", "test:model", "-p", "Go"])
-    assert e.value.code == 2 and "use --yolo" in capsys.readouterr().err
+    assert e.value.code == 2 and "add --yolo" in capsys.readouterr().err
 
 
 def test_yolo_runs_without_asking(monkeypatch, capsys):

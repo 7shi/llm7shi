@@ -302,7 +302,7 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
         parser.error("--bash needs bash on PATH")
     if args.prompt is not None and args.bash and not args.yolo:
         # -p reads no input, so a command could never be confirmed
-        parser.error("-p cannot ask before running commands: use --yolo instead of --bash")
+        parser.error("-p cannot ask before running commands: add --yolo to run them without asking")
 
     if args.completions:
         import llm7shi.openai

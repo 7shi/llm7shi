@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **`llm7shi chat -p --bash` error message** - Now says to add `--yolo` rather than use it instead of `--bash`, since `--bash --yolo` works too
+
 ## [0.33.0] - 2026-12-03
 
 ### Added
