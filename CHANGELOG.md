@@ -12,9 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`llm7shi models openai`** - Lists the models your `OPENAI_API_KEY` can use, fine-tuned ones included, sorted by ID with their creation date
 - **`llm7shi models google`** - Lists the models your `GEMINI_API_KEY` can use, sorted by ID with their token limits, whether `google:` can call them, and display name
 - **`llm7shi chat -p/--prompt`** - Sends one message and exits without starting an interactive session; exits with code 1 if the request fails
+- **`llm7shi chat --yolo`** - Like `--bash`, but runs every command without asking; the only way to give `-p` the bash tool, since `-p --bash` cannot ask and is rejected
 - **`print_today_totals(file=...)`** - Optional output stream, e.g. `sys.stderr` to keep a CLI's stdout for its own output
 
 ### Changed
+- **`llm7shi chat` output** - The model line, per-turn stats, usage lines (including today's totals), the thinking section, tool calls (including `--bash`'s command output), stop warnings and retry messages go to stderr, and responses are not colored when stdout is redirected, so the response can be saved or piped as plain text
 - **Token limits in `llm7shi models` tables** - Sizes such as 65536 and 131072 are shown as `64K` and `128K` instead of `66K` and `131K`
 
 ## [0.32.0] - 2026-12-03

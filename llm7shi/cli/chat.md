@@ -35,3 +35,7 @@ needs, which no example exercises.
 every command waiting for the user's approval in place of a round limit. A
 declined command goes back as a result, with the user's typed reason, so the
 model can change course instead of the turn failing.
+
+`-p` reads no input, so approval cannot work there. Rather than approving or
+declining silently, `-p --bash` is rejected and running commands unasked takes
+its own flag, `--yolo`, so it is never the side effect of combining two options.

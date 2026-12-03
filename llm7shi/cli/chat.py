@@ -1,19 +1,20 @@
 """`llm7shi chat` CLI: an interactive chat session with one model.
 
-Run with: uv run llm7shi chat <model> [-p PROMPT]
+Run with: uv run llm7shi chat <model> [-p PROMPT] [--bash | --yolo]
 """
 from __future__ import annotations
 
 import argparse
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from ..client import Client
 from ..image import Image
 from ..response import Response, ToolCall
 from ..usage import _display_path, append_usage, find_usage_file, print_today_totals
-from ..terminal import error
+from ..terminal import AnswerStream, error
 
 HELP = """\
 /think            Show whether thinking is on
@@ -53,23 +54,27 @@ def bash(command: str) -> str:
     return f"{output}[exit code: {proc.returncode}]"
 
 
-def _run_tool(call: ToolCall) -> str | Exception:
-    """Ask before running a requested command; a declined call returns a result
-    the model can act on, carrying the user's reason when one was typed."""
+def _run_tool(call: ToolCall, yolo: bool = False) -> str | Exception:
+    """Ask before running a requested command (unless `yolo`); a declined call
+    returns a result the model can act on, carrying the user's reason when one
+    was typed."""
     if call.name != "bash":
         return ValueError(f"unknown tool: {call.name}")
     if call.raw_arguments is not None or not isinstance(call.arguments.get("command"), str):
         return ValueError("expected arguments {\"command\": \"...\"}")
-    try:
-        answer = input("run? [y/N or a reason to decline] ").strip()
-    except EOFError:  # Ctrl+D declines rather than ending the session mid-turn
-        print()
-        answer = ""
-    if answer.lower() not in ("y", "yes"):
-        reason = "" if answer.lower() in ("", "n", "no") else f": {answer}"
-        return f"The user declined to run this command{reason}"
+    if not yolo:
+        # the prompt goes through input() (stdout): readline needs it to redraw the
+        # line on Backspace and other edits
+        try:
+            answer = input("run? [y/N or a reason to decline] ").strip()
+        except EOFError:  # Ctrl+D declines rather than ending the session mid-turn
+            print()
+            answer = ""
+        if answer.lower() not in ("y", "yes"):
+            reason = "" if answer.lower() in ("", "n", "no") else f": {answer}"
+            return f"The user declined to run this command{reason}"
     result = bash(call.arguments["command"])
-    print(result)
+    print(result, file=sys.stderr)  # with the 🔧 line, so a redirected stdout holds the answers
     return result
 
 
@@ -190,36 +195,41 @@ def _command(client: Client, line: str, pending: list[Image]) -> bool:
     return True
 
 
-def chat(client: Client, usage_path: Path | None = None, prompt: str | None = None) -> bool:
+def chat(client: Client, usage_path: Path | None = None, prompt: str | None = None,
+         yolo: bool = False) -> bool:
     """Run the chat loop, or with `prompt` a single turn without reading input; with
-    `usage_path`, record the session's usage there on exit. Returns False when the
-    single turn failed."""
+    `usage_path`, record the session's usage there on exit; with `yolo`, run the
+    requested commands without asking. Returns False when the single turn failed."""
     try:
         import readline  # noqa: F401  line editing and history for input(); absent on Windows
     except ImportError:
         pass
 
-    # no /help hint for a single turn: there is no prompt to type commands at
-    print(f"model: {client.model}" + ("" if prompt is not None else " (/help for commands)"))
+    # no /help hint for a single turn: there is no prompt to type commands at.
+    # Session info goes to stderr, like the stats line and today's totals, so a
+    # redirected stdout holds the answers
+    print(f"model: {client.model}" + ("" if prompt is not None else " (/help for commands)"),
+          file=sys.stderr)
     if client.tools:
-        print("tools: bash (each command asks before it runs)")
+        how = "--yolo: commands run without asking" if yolo else "each command asks before it runs"
+        print(f"tools: bash ({how})", file=sys.stderr)
     if usage_path is not None:
-        print(f"usage: recording to {_display_path(usage_path)}")
+        print(f"usage: recording to {_display_path(usage_path)}", file=sys.stderr)
     try:
         if prompt is not None:
             # sent as is, never parsed as a /command
-            return _turn(client, prompt, [])
-        _loop(client)
+            return _turn(client, prompt, [], yolo)
+        _loop(client, yolo)
         return True
     finally:
         # finally so a session ended with Ctrl+C is still recorded
         if usage_path is not None and client.usages:
             append_usage(sum(client.usages), client.model, usage_path)
-            print()
-            print_today_totals(usage_path, models=[client.model])
+            print(file=sys.stderr)
+            print_today_totals(usage_path, models=[client.model], file=sys.stderr)
 
 
-def _loop(client: Client) -> None:
+def _loop(client: Client, yolo: bool = False) -> None:
     pending: list[Image] = []  # images for the next message, set by /image
     while True:
         try:
@@ -234,10 +244,10 @@ def _loop(client: Client) -> None:
                 break
             continue
 
-        _turn(client, line, pending)
+        _turn(client, line, pending, yolo)
 
 
-def _turn(client: Client, line: str, pending: list[Image]) -> bool:
+def _turn(client: Client, line: str, pending: list[Image], yolo: bool = False) -> bool:
     """Send one message and answer its tool calls; False if an error ended the turn."""
     count = len(client.usages)
     try:
@@ -251,10 +261,11 @@ def _turn(client: Client, line: str, pending: list[Image]) -> bool:
     pending.clear()
     ok = True
     try:
-        # no round limit: every command waits for the user, who can decline to stop
+        # no round limit: every command waits for the user, who can decline to stop;
+        # with --yolo the user has accepted that the model decides when to stop
         while resp.tool_calls:
             for call in resp.tool_calls:
-                client.add_tool_result(call, _run_tool(call))
+                client.add_tool_result(call, _run_tool(call, yolo))
             resp = client()
     except Exception as e:
         # the results already added keep every call answered, so the next
@@ -264,8 +275,8 @@ def _turn(client: Client, line: str, pending: list[Image]) -> bool:
     # rates from the final attempt only: each attempt has its own timestamps
     stats = format_stats(client.usages[count:], token_rates(resp))
     if stats:
-        print(f"\n{stats}")
-    print()
+        print(f"\n{stats}", file=sys.stderr)
+    print(file=sys.stderr)  # with the stats, so -p leaves no trailing blank line in stdout
     return ok
 
 
@@ -283,9 +294,15 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     parser.add_argument("--bash", action="store_true",
                         help="Experimental: let the model run bash commands in the current "
                              "directory, each after asking for confirmation")
+    parser.add_argument("--yolo", action="store_true",
+                        help="Like --bash, but run every command without asking (implies --bash)")
     args = parser.parse_args(argv)
+    args.bash = args.bash or args.yolo
     if args.bash and shutil.which("bash") is None:
         parser.error("--bash needs bash on PATH")
+    if args.prompt is not None and args.bash and not args.yolo:
+        # -p reads no input, so a command could never be confirmed
+        parser.error("-p cannot ask before running commands: use --yolo instead of --bash")
 
     if args.completions:
         import llm7shi.openai
@@ -306,9 +323,14 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     if model.startswith(("openai:", "gpt-")) or args.save_usage:
         usage_path = find_usage_file()
 
-    # show_params off: the model is shown once at startup instead of on every turn
-    client = Client(model=model, show_params=False, tools=[bash] if args.bash else None)
-    return 0 if chat(client, usage_path, args.prompt) else 1
+    # show_params off: the model is shown once at startup instead of on every turn.
+    # Terminal formatting only on a terminal: in a pipe or a file the color codes
+    # would replace the Markdown markers of the answer. AnswerStream sends stop
+    # warnings, retry messages and countdowns to stderr; it wraps the sys.stdout
+    # checked here rather than the one Client bound at import.
+    client = Client(model=model, show_params=False, tools=[bash] if args.bash else None,
+                    file=AnswerStream(sys.stdout), markdown=sys.stdout.isatty())
+    return 0 if chat(client, usage_path, args.prompt, args.yolo) else 1
 
 
 if __name__ == "__main__":

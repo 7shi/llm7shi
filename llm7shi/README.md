@@ -321,15 +321,19 @@ Lists the models a provider offers, to pick a value for the `model` argument. Su
   ```bash
   uv run llm7shi chat openrouter:google/gemma-4-31b-it:free
   ```
-- Each turn ends with an `input:N (N tps) | output:N (N tps) | ...` line (usage summed over quality retries; tokens/s from the final attempt's `Response` timestamps: uncached input over the time to the first chunk, which includes network latency, and output over the answer's own span using answer tokens only, since OpenAI and Gemini don't stream their thinking in full)
+- Each turn ends with an `input:N (N tps) | output:N (N tps) | ...` line on stderr (usage summed over quality retries; tokens/s from the final attempt's `Response` timestamps: uncached input over the time to the first chunk, which includes network latency, and output over the answer's own span using answer tokens only, since OpenAI and Gemini don't stream their thinking in full)
 - `/think` shows whether thinking is on (default on), `/think on|off` switches it; `/image <path>` attaches an image to the next message (`/image` lists, `/image clear` discards; the same file twice is an error; kept after a failed turn); `/clear` clears the conversation history and the waiting images; `/copy` copies the last response to the clipboard with `wl-copy` (Wayland only); `/help`; `/exit` or Ctrl+D to quit
 - An API error is reported and the session continues; the failed prompt is not added to history
-- `-p/--prompt PROMPT` sends one message and exits without reading input (the text is sent as is, never as a `/` command); the model line, stats line and usage recording work as in a session, and the exit code is 1 if the turn fails:
+- `-p/--prompt PROMPT` sends one message and exits without reading input (the text is sent as is, never as a `/` command); the model line, stats line and usage recording work as in a session, and the exit code is 1 if the turn fails. The model, stats and usage lines, the thinking section, tool calls (with `--bash`, also the command output), stop warnings and retry messages go to stderr and Markdown is not turned into terminal colors when stdout is not a terminal, so a redirect keeps the response as plain text:
   ```bash
   uv run llm7shi chat openrouter:google/gemma-4-31b-it:free -p "Hello"
   ```
 - `--completions` forces Chat Completions instead of the Responses API for real OpenAI, as in `parse_model_args()`
 - `--bash` (experimental) gives the model a `bash` tool that runs a command in the current directory; each command is shown and runs only after `y` at the `run?` prompt, while Enter declines and any other text declines with that text as the reason the model sees. Output is cut at 10,000 characters and a command times out after 60 seconds; the turn continues until the model answers without a call
+- `--yolo` is `--bash` with every command run without asking; `-p` takes `--yolo` only, since it reads no input to confirm a command with (`-p` with `--bash` is an error):
+  ```bash
+  uv run llm7shi chat --yolo ollama:qwen3:1.7b -p "Count the Python files here"
+  ```
 - For `openai:`/`gpt-` models, or any model with `--save-usage` (the rule from [docs/20260924-usage-log.md](../docs/20260924-usage-log.md)), the session's usage is appended to `usage.jsonl` on exit (Ctrl+C included) and today's totals for the model are printed
 
 ## Usage Examples

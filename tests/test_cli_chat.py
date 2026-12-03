@@ -39,8 +39,8 @@ def _reply(messages, *, file, **kwargs):
 
 def test_turn_shows_usage_and_tps(monkeypatch, capsys):
     gen = _run(monkeypatch, ["Hello"], _reply)
-    out = capsys.readouterr().out
-    assert "input:3 (3.0 tps) | output:10 (5.0 tps) | total:13" in out
+    err = capsys.readouterr().err  # stderr, so a redirected stdout holds the answers
+    assert "input:3 (3.0 tps) | output:10 (5.0 tps) | total:13" in err
     assert gen.call_args.kwargs["show_params"] is False
 
 
@@ -103,15 +103,17 @@ def test_usage_recording(monkeypatch, tmp_path, capsys, args, recorded):
     path = tmp_path / "llm7shi" / "usage.jsonl"
     _run(monkeypatch, ["one", "two"], _reply, args)
     records = _records(path)
-    out = capsys.readouterr().out
+    captured = capsys.readouterr()
+    err = captured.err  # stderr, so a redirected stdout holds the answers
+    assert "recording" not in captured.out and "total:" not in captured.out
     if recorded:
         # one record for the whole session, written on exit
         assert [(r["model"], r["input_tokens"]) for r in records] == [(args[-1], 6)]
-        assert "usage: recording to" in out
-        assert f"{args[-1]}|input:6|output:20|total:26" in out  # today's totals on exit
+        assert "usage: recording to" in err
+        assert f"{args[-1]}|input:6|output:20|total:26" in err  # today's totals on exit
     else:
         assert records == []
-        assert "recording" not in out
+        assert "recording" not in err
 
 
 def test_usage_recorded_on_interrupt(monkeypatch, tmp_path, capsys):
@@ -183,9 +185,32 @@ def test_prompt_sends_one_message_and_exits(monkeypatch, capsys):
     code, gen = _run_prompt(monkeypatch, "/think off", _reply)
     assert code == 0
     assert gen.call_count == 1 and gen.call_args.args[0] == [{"role": "user", "content": "/think off"}]
-    out = capsys.readouterr().out
-    assert out.startswith("model: test:model\n") and "/help" not in out
-    assert "output:10 (5.0 tps)" in out
+    captured = capsys.readouterr()
+    assert captured.out == "Hi"  # the answer alone; the model and stats lines go to stderr
+    assert captured.err.startswith("model: test:model\n") and "/help" not in captured.err
+    assert "output:10 (5.0 tps)" in captured.err
+
+
+def test_warnings_go_to_stderr(monkeypatch, capsys):
+    def fake(messages, *, file, **kwargs):
+        file.write("partial")
+        file.error("⚠️ Repetition detected, stopping generation")
+        file.write("\n")
+        return Response(text="partial", repetition=True)
+
+    code, _ = _run_prompt(monkeypatch, "Hello", fake)
+    captured = capsys.readouterr()
+    # the stop warning and Client's regeneration notices stay out of the answer
+    assert captured.out == "partial\n" * 3
+    assert "Repetition detected" in captured.err and "attempt 1/3" in captured.err
+
+
+@pytest.mark.parametrize("tty", [True, False])
+def test_markdown_only_on_terminal(monkeypatch, tty):
+    # color codes would replace the Markdown markers in a pipe or a file
+    monkeypatch.setattr("sys.stdout.isatty", lambda: tty)
+    _, gen = _run_prompt(monkeypatch, "Hello", _reply)
+    assert gen.call_args.kwargs["markdown"] is tty
 
 
 def test_prompt_failure_exits_1(monkeypatch, capsys):
@@ -320,10 +345,36 @@ def _bash_turns(commands):
     return fake, calls
 
 
+def test_prompt_with_bash_rejected(capsys):
+    # -p reads no input, so a command could never be confirmed
+    with pytest.raises(SystemExit) as e:
+        main(["chat", "--bash", "test:model", "-p", "Go"])
+    assert e.value.code == 2 and "use --yolo" in capsys.readouterr().err
+
+
+def test_yolo_runs_without_asking(monkeypatch, capsys):
+    fake, calls = _bash_turns(["echo hello"])
+    code, gen = _run_prompt(monkeypatch, "Go", fake, ("--yolo", "test:model"))  # input() would fail
+    assert code == 0
+    assert [t.__name__ for t in gen.call_args.kwargs["tools"]] == ["bash"]  # --yolo implies --bash
+    assert [m["content"] for m in calls[-1] if m["role"] == "tool"] == ["hello\n[exit code: 0]"]
+    captured = capsys.readouterr()
+    assert "tools: bash (--yolo: commands run without asking)" in captured.err and captured.out == "Done"
+
+
+def test_yolo_interactive(monkeypatch, capsys):
+    fake, calls = _bash_turns(["echo hello"])
+    _run(monkeypatch, ["Go"], fake, ("--yolo", "test:model"))  # "Go" is the only input read
+    assert [m["content"] for m in calls[-1] if m["role"] == "tool"] == ["hello\n[exit code: 0]"]
+
+
 def test_bash_runs_after_approval(monkeypatch, capsys):
     fake, calls = _bash_turns(["echo hello", "exit 3"])
     gen = _run(monkeypatch, ["Go", "y", "yes"], fake, ("--bash", "test:model"))
-    assert "tools: bash" in capsys.readouterr().out
+    captured = capsys.readouterr()
+    assert "tools: bash" in captured.err
+    # the command's output stays out of the answers
+    assert "hello\n[exit code: 0]" in captured.err and "exit code" not in captured.out
     assert [t.__name__ for t in gen.call_args.kwargs["tools"]] == ["bash"]
     results = [m for m in calls[-1] if m["role"] == "tool"]
     assert [r["content"] for r in results] == ["hello\n[exit code: 0]", "[exit code: 3]"]
@@ -397,7 +448,7 @@ def test_default_model_shown_and_used(monkeypatch, capsys):
     passed to every request, so chatgpt: lists its models only once."""
     with patch("llm7shi.chatgpt.default_model", return_value="gpt-y") as default:
         gen = _run(monkeypatch, ["one", "two"], _reply, ("chatgpt:",))
-    assert "model: chatgpt:gpt-y" in capsys.readouterr().out
+    assert "model: chatgpt:gpt-y" in capsys.readouterr().err
     assert default.call_count == 1
     assert [c.kwargs["model"] for c in gen.call_args_list] == ["chatgpt:gpt-y"] * 2
 
