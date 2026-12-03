@@ -10,6 +10,7 @@ provider doesn't report a dimension at all.
 
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import sys
 
 import pytest
 
@@ -303,6 +304,16 @@ class TestPrintTodayTotals:
 
         print_today_totals(path, "2026/09/17")
         assert capsys.readouterr().out == f"# 2026/09/17 | {path}\nmodel-a|input:10|output:5|total:15\n"
+
+    def test_prints_to_file(self, tmp_path, capsys):
+        path = tmp_path / "usage.jsonl"
+        ts = datetime(2026, 9, 17, 1, tzinfo=timezone.utc)
+        append_usage(Usage(raw={"input_tokens": 10, "output_tokens": 5}), "model-a", path, timestamp=ts)
+
+        print_today_totals(path, "2026/09/17", file=sys.stderr)
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert captured.err == f"# 2026/09/17 | {path}\nmodel-a|input:10|output:5|total:15\n"
 
     def test_does_nothing_when_date_missing(self, tmp_path, capsys):
         path = tmp_path / "usage.jsonl"

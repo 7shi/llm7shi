@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`llm7shi models openai`** - Lists the models your `OPENAI_API_KEY` can use, fine-tuned ones included, sorted by ID with their creation date
 - **`llm7shi models google`** - Lists the models your `GEMINI_API_KEY` can use, sorted by ID with their token limits, whether `google:` can call them, and display name
 - **`llm7shi chat -p/--prompt`** - Sends one message and exits without starting an interactive session; exits with code 1 if the request fails
+- **`print_today_totals(file=...)`** - Optional output stream, e.g. `sys.stderr` to keep a CLI's stdout for its own output
 
 ### Changed
 - **Token limits in `llm7shi models` tables** - Sizes such as 65536 and 131072 are shown as `64K` and `128K` instead of `66K` and `131K`

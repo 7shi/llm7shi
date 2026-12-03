@@ -169,13 +169,16 @@ def print_today_totals(
     path: Path | None = None,
     date: str | None = None,
     models: list[str] | None = None,
+    file=None,
 ) -> None:
     """Print `# {date} | {path}` (home shown as `~`) followed by one `format_usage_line()` line per model.
 
     `path` defaults to `find_usage_file()`'s account-level file, `date` to
     `today()`. `models`, if given, restricts output to those model names
     (exact match), e.g. so a CLI shows only the models it actually called
-    rather than everything else sharing the account-level file. Does nothing
+    rather than everything else sharing the account-level file. `file` is the
+    stream to print to (default `sys.stdout`), e.g. `sys.stderr` so a CLI's
+    stdout holds only its own output. Does nothing
     if no (matching) records exist for `date` yet. Shared by this module's own
     `show` subcommand and by downstream CLIs that append a call's usage and
     then want to show the running daily total, so that lookup-and-display
@@ -192,9 +195,11 @@ def print_today_totals(
         by_model = {m: u for m, u in by_model.items() if m in models}
     if not by_model:
         return
-    print(f"# {date} | {_display_path(path)}")
+    # None resolves to sys.stdout at call time, like print(), so a redirected
+    # sys.stdout is honored
+    print(f"# {date} | {_display_path(path)}", file=file)
     for model, usage in by_model.items():
-        print(format_usage_line(model, usage))
+        print(format_usage_line(model, usage), file=file)
 
 
 def _display_path(path: Path) -> str:
