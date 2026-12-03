@@ -70,10 +70,13 @@ class StreamGenerator:
         from .tool import format_tool_call
         if not self.file or not tool_calls:
             return
+        # a stream can name another one for them, e.g. AnswerStream's stderr, so the
+        # answer stream holds the answer alone (like thoughts_file in StreamProcessor)
+        out = getattr(self.file, "tool_calls_file", None) or self.file
         if processor.thoughts or processor.text:
-            print(file=self.file)
+            print(file=out)
         for call in tool_calls:
-            print(f"🔧 {format_tool_call(call.name, call.raw_arguments or call.arguments)}", file=self.file)
+            print(f"🔧 {format_tool_call(call.name, call.raw_arguments or call.arguments)}", file=out)
 
     def generate(self) -> Response:
         """Run the streaming generation with retry loop and monitoring."""

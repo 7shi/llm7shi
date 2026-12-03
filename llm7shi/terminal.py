@@ -535,8 +535,9 @@ def error(text: str, file=None) -> None:
 class AnswerStream:
     """Output stream for a CLI whose stdout carries the model's answer: the text
     goes to `out`, while the thinking section (`thoughts_file`, from its header
-    through the answer header) and the error()/wait_retry() hooks (stop warnings,
-    retry messages and countdowns) go to stderr, so a redirected stdout holds the
+    through the answer header), the 🔧 tool call lines (`tool_calls_file`) and the
+    error()/wait_retry() hooks (stop warnings, retry messages and countdowns) go
+    to stderr, so a redirected stdout holds the
     answer alone. Without the hooks, error() and wait_retry() below would write
     them into `out` itself."""
 
@@ -547,6 +548,11 @@ class AnswerStream:
     def thoughts_file(self):
         import sys
         return sys.stderr  # looked up on use, like print(), so a redirect is honored
+
+    @property
+    def tool_calls_file(self):
+        import sys
+        return sys.stderr
 
     def write(self, text: str) -> None:
         self.out.write(text)

@@ -227,6 +227,15 @@ class TestStreamHook:
         CallsOnly([ToolCall("a", "f", {})], file=out).generate()
         assert out.getvalue() == "🔧 f({})\n"
 
+    def test_calls_to_tool_calls_file(self):
+        # a stream naming tool_calls_file (as AnswerStream does) keeps the 🔧 lines,
+        # and the blank line before them, out of the answer
+        out = io.StringIO()
+        out.tool_calls_file = io.StringIO()
+        FakeGenerator([ToolCall("a", "f", {})], file=out).generate()
+        assert "🔧" not in out.getvalue()
+        assert out.tool_calls_file.getvalue() == "\n🔧 f({})\n"
+
     def test_no_provider_data_without_calls(self):
         resp = FakeGenerator([], file=None).generate()
         assert resp.tool_calls == []
