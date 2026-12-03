@@ -1,6 +1,6 @@
 """`llm7shi chat` CLI: an interactive chat session with one model.
 
-Run with: uv run llm7shi chat <model>
+Run with: uv run llm7shi chat <model> [-p PROMPT]
 """
 from __future__ import annotations
 
@@ -190,20 +190,27 @@ def _command(client: Client, line: str, pending: list[Image]) -> bool:
     return True
 
 
-def chat(client: Client, usage_path: Path | None = None) -> None:
-    """Run the chat loop; with `usage_path`, record the session's usage there on exit."""
+def chat(client: Client, usage_path: Path | None = None, prompt: str | None = None) -> bool:
+    """Run the chat loop, or with `prompt` a single turn without reading input; with
+    `usage_path`, record the session's usage there on exit. Returns False when the
+    single turn failed."""
     try:
         import readline  # noqa: F401  line editing and history for input(); absent on Windows
     except ImportError:
         pass
 
-    print(f"model: {client.model} (/help for commands)")
+    # no /help hint for a single turn: there is no prompt to type commands at
+    print(f"model: {client.model}" + ("" if prompt is not None else " (/help for commands)"))
     if client.tools:
         print("tools: bash (each command asks before it runs)")
     if usage_path is not None:
         print(f"usage: recording to {_display_path(usage_path)}")
     try:
+        if prompt is not None:
+            # sent as is, never parsed as a /command
+            return _turn(client, prompt, [])
         _loop(client)
+        return True
     finally:
         # finally so a session ended with Ctrl+C is still recorded
         if usage_path is not None and client.usages:
@@ -227,36 +234,47 @@ def _loop(client: Client) -> None:
                 break
             continue
 
-        count = len(client.usages)
-        try:
-            resp = client(line, images=pending or None)
-        except Exception as e:
-            # keep the session (and its history) alive across a failed turn; the failed
-            # prompt is not added to history since Client appends only after success,
-            # and the images stay queued so the turn can simply be retyped
-            error(f"{type(e).__name__}: {e}")
-            continue
-        pending.clear()
-        try:
-            # no round limit: every command waits for the user, who can decline to stop
-            while resp.tool_calls:
-                for call in resp.tool_calls:
-                    client.add_tool_result(call, _run_tool(call))
-                resp = client()
-        except Exception as e:
-            # the results already added keep every call answered, so the next
-            # message can follow them; the model just never replied to them
-            error(f"{type(e).__name__}: {e}")
-        # rates from the final attempt only: each attempt has its own timestamps
-        stats = format_stats(client.usages[count:], token_rates(resp))
-        if stats:
-            print(f"\n{stats}")
-        print()
+        _turn(client, line, pending)
+
+
+def _turn(client: Client, line: str, pending: list[Image]) -> bool:
+    """Send one message and answer its tool calls; False if an error ended the turn."""
+    count = len(client.usages)
+    try:
+        resp = client(line, images=pending or None)
+    except Exception as e:
+        # keep the session (and its history) alive across a failed turn; the failed
+        # prompt is not added to history since Client appends only after success,
+        # and the images stay queued so the turn can simply be retyped
+        error(f"{type(e).__name__}: {e}")
+        return False
+    pending.clear()
+    ok = True
+    try:
+        # no round limit: every command waits for the user, who can decline to stop
+        while resp.tool_calls:
+            for call in resp.tool_calls:
+                client.add_tool_result(call, _run_tool(call))
+            resp = client()
+    except Exception as e:
+        # the results already added keep every call answered, so the next
+        # message can follow them; the model just never replied to them
+        error(f"{type(e).__name__}: {e}")
+        ok = False
+    # rates from the final attempt only: each attempt has its own timestamps
+    stats = format_stats(client.usages[count:], token_rates(resp))
+    if stats:
+        print(f"\n{stats}")
+    print()
+    return ok
 
 
 def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     parser = argparse.ArgumentParser(prog=prog, description="Chat interactively with a model")
     parser.add_argument("model", help="Model name with vendor prefix, e.g. openrouter:google/gemma-4-31b-it:free")
+    parser.add_argument("-p", "--prompt",
+                        help="Send this one message and exit instead of chatting interactively "
+                             "(exit code 1 if it fails)")
     parser.add_argument("--save-usage", action="store_true",
                         help="Record usage to usage.jsonl regardless of the model "
                              "(OpenAI models are always recorded)")
@@ -290,8 +308,7 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
 
     # show_params off: the model is shown once at startup instead of on every turn
     client = Client(model=model, show_params=False, tools=[bash] if args.bash else None)
-    chat(client, usage_path)
-    return 0
+    return 0 if chat(client, usage_path, args.prompt) else 1
 
 
 if __name__ == "__main__":

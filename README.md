@@ -290,11 +290,12 @@ llm7shi usage show -w     # like -a, but only the last 7 days
 llm7shi usage merge       # collapse to one record per UTC date and model
 ```
 
-To pick an OpenRouter model, list them sorted by ID (`--free` keeps only `:free` models), then try one interactively (`/help` lists the chat commands):
+To pick an OpenRouter model, list them sorted by ID (`--free` keeps only `:free` models), then try one interactively (`/help` lists the chat commands), or send a single message with `-p`:
 
 ```bash
 llm7shi models openrouter --free
 llm7shi chat openrouter:google/gemma-4-31b-it:free
+llm7shi chat openrouter:google/gemma-4-31b-it:free -p "Hello"
 ```
 
 To translate with PLaMo 3 Translate on a llama-server (`--jinja`; `LLAMA_CPP_HOST` or `-m` for another host), paragraph by paragraph with the previous pairs as history. The source language is detected and the target defaults to Japanese (`-t` to change it); output is plain text when redirected:

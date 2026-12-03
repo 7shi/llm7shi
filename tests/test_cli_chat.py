@@ -168,6 +168,41 @@ def test_error_keeps_session(monkeypatch, capsys):
     assert calls[1] == [{"role": "user", "content": "second"}]
 
 
+def _run_prompt(monkeypatch, prompt, fake, args=("test:model",)):
+    def no_input(prompt=""):
+        raise AssertionError("input() must not be called with -p")
+
+    monkeypatch.setattr("builtins.input", no_input)
+    with patch("llm7shi.client.generate_with_schema", side_effect=fake) as gen:
+        code = main(["chat", *args, "-p", prompt])
+    return code, gen
+
+
+def test_prompt_sends_one_message_and_exits(monkeypatch, capsys):
+    # sent as is, even when it looks like a /command
+    code, gen = _run_prompt(monkeypatch, "/think off", _reply)
+    assert code == 0
+    assert gen.call_count == 1 and gen.call_args.args[0] == [{"role": "user", "content": "/think off"}]
+    out = capsys.readouterr().out
+    assert out.startswith("model: test:model\n") and "/help" not in out
+    assert "output:10 (5.0 tps)" in out
+
+
+def test_prompt_failure_exits_1(monkeypatch, capsys):
+    def fail(messages, **kwargs):
+        raise RuntimeError("boom")
+
+    code, _ = _run_prompt(monkeypatch, "Hello", fail)
+    assert code == 1 and "RuntimeError: boom" in capsys.readouterr().err
+
+
+def test_prompt_records_usage(monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    code, _ = _run_prompt(monkeypatch, "Hello", _reply, ("openai:gpt-x",))
+    assert code == 0
+    assert [r["input_tokens"] for r in _records(tmp_path / "llm7shi" / "usage.jsonl")] == [3]
+
+
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 16
 
 

@@ -116,12 +116,12 @@ Unit tests for the `llm7shi` command in `llm7shi/cli/__init__.py`.
 #### [test_cli_chat.py](test_cli_chat.py) - Chat Command Tests
 Unit tests for `llm7shi chat` in `llm7shi/cli/chat.py`, with generation mocked and input fed until a simulated Ctrl+D.
 
-**Key Features**: Per-turn usage line with input/output tokens/s, `/think` showing and toggling `include_thoughts`, `/image` attaching an image to the next message only (listing, clearing, a bad path, kept after a failed turn), `/clear` emptying the history and the waiting images, a duplicate `/image` rejected, `/copy` passing the last response to `wl-copy` (or an error without it), `/help` and `/exit`, usage recorded once on exit for `openai:`/`gpt-` models or `--save-usage` (also on Ctrl+C, including attempts of a failed turn), an API error keeping the session alive without adding the failed prompt to history, `format_stats()` formatting, and `token_rates()` excluding reasoning tokens and thinking time (falling back to all output when no reasoning count is reported).
+**Key Features**: Per-turn usage line with input/output tokens/s, `/think` showing and toggling `include_thoughts`, `/image` attaching an image to the next message only (listing, clearing, a bad path, kept after a failed turn), `/clear` emptying the history and the waiting images, a duplicate `/image` rejected, `/copy` passing the last response to `wl-copy` (or an error without it), `/help` and `/exit`, usage recorded once on exit for `openai:`/`gpt-` models or `--save-usage` (also on Ctrl+C, including attempts of a failed turn), an API error keeping the session alive without adding the failed prompt to history, `-p/--prompt` sending one message without reading input (exit code 1 on failure, usage still recorded), `format_stats()` formatting, and `token_rates()` excluding reasoning tokens and thinking time (falling back to all output when no reasoning count is reported).
 
 #### [test_cli_models.py](test_cli_models.py) - Model Listing Command Tests
-Unit tests for `llm7shi models` in `llm7shi/cli/models.py`, with the OpenRouter fetch mocked.
+Unit tests for `llm7shi models` in `llm7shi/cli/models.py`, with the provider fetches mocked.
 
-**Key Features**: Sorting by ID and column formatting (token counts, prices including router `var`, input abbreviations, the `RTJ` flags, `YYMMDD` expiry), `--free` filtering, the ChatGPT name/ID list, the model-list cache (reuse within the TTL, `--refresh`, broken files, the header line, clearing on ChatGPT login/logout), and dispatch from the `llm7shi` command.
+**Key Features**: Sorting by ID and column formatting (token counts, prices including router `var`, input abbreviations, the `RTJ` flags, `YYMMDD` expiry, decimal and binary token sizes), `--free` filtering, the OpenAI date/ID list (with `OPENAI_BASE_URL` ignored), the Google table (`GEN` mark, `models/` dropped), the ChatGPT name/ID list, the model-list cache (reuse within the TTL, `--refresh`, broken files, the header line, clearing on ChatGPT login/logout), and dispatch from the `llm7shi` command.
 
 ## Running Tests
 
