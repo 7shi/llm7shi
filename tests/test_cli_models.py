@@ -1,12 +1,17 @@
 """
-Tests for the `llm7shi models` CLI (no network: fetch_openrouter_models is mocked).
+Tests for the `llm7shi models` CLI (no network: the fetches are mocked).
 """
 
 import json
 from unittest.mock import Mock, patch
 
 from llm7shi.cli import main
-from llm7shi.cli.models import CACHE_TTL, cache_path, format_chatgpt_models, format_openrouter_models, load_models
+from datetime import datetime
+
+from llm7shi.cli.models import (
+    CACHE_TTL, cache_path, fetch_openai_models, format_chatgpt_models, format_openai_models,
+    format_openrouter_models, load_models,
+)
 
 MODELS = [
     {
@@ -83,6 +88,45 @@ def test_chatgpt_format():
     # server order is kept; the name column is padded so IDs line up, a missing name shows "-"
     text = format_chatgpt_models([{"slug": "m-1", "display_name": "M One"}, {"slug": "m-2"}])
     assert text.splitlines() == ["NAME     ID", "M One    m-1", "-        m-2"]
+
+
+def test_openai_format():
+    # sorted by ID with the ID last; created is local-time YYYY/MM/DD
+    created = datetime(2024, 5, 13, 12).timestamp()
+    text = format_openai_models([
+        {"id": "gpt-z", "created": created, "owned_by": "system"},
+        {"id": "ft:gpt-a:org", "created": None, "owned_by": "user-org"},
+    ])
+    assert text.splitlines() == [
+        "CREATED    ID",
+        "-          ft:gpt-a:org",
+        "2024/05/13 gpt-z",
+    ]
+
+
+def test_openai_requires_key_and_ignores_base_url(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    try:
+        fetch_openai_models()
+        assert False, "expected ValueError"
+    except ValueError as e:
+        assert "OPENAI_API_KEY" in str(e)
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://localhost:1/v1")
+    model = Mock()
+    model.model_dump.return_value = {"id": "gpt-x"}
+    with patch("openai.OpenAI") as client_cls:
+        client_cls.return_value.models.list.return_value = [model]
+        assert fetch_openai_models() == [{"id": "gpt-x"}]
+    assert client_cls.call_args.kwargs == {"api_key": "sk-test", "base_url": "https://api.openai.com/v1"}
+
+
+def test_openai_cli(capsys):
+    with patch("llm7shi.cli.models.fetch_openai_models", return_value=[{"id": "gpt-x", "created": 0, "owned_by": "system"}]):
+        assert main(["models", "openai"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].endswith(f"| {cache_path('openai')}") and lines[-1].endswith(" gpt-x")
 
 
 def test_cache_location(monkeypatch, tmp_path):

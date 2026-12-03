@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`llm7shi models openai`** - Lists the models your `OPENAI_API_KEY` can use, fine-tuned ones included, sorted by ID with their creation date
+
 ## [0.32.0] - 2026-12-03
 
 ### Added

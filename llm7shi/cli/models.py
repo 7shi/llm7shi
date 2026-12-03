@@ -1,6 +1,6 @@
 """List the models a provider offers, to pick a value for the `model` argument.
 
-Run with: uv run llm7shi models openrouter [--free] [--refresh]
+Run with: uv run llm7shi models {openrouter [--free],openai,chatgpt} [--refresh]
 """
 import argparse
 import json
@@ -14,6 +14,7 @@ from pathlib import Path
 from ..usage import _display_path
 
 OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
+OPENAI_BASE_URL = "https://api.openai.com/v1"
 
 # Long enough that repeated runs while picking a model reuse one fetch, short enough
 # that the weekly-changing free tier is never far behind.
@@ -33,6 +34,18 @@ def fetch_openrouter_models(url: str = OPENROUTER_MODELS_URL) -> list[dict]:
     # urllib rather than requests to avoid a dependency for a single GET
     with urllib.request.urlopen(url) as res:
         return json.load(res)["data"]
+
+
+def fetch_openai_models() -> list[dict]:
+    """GET /v1/models at api.openai.com with OPENAI_API_KEY."""
+    from openai import OpenAI
+
+    api_key = os.environ.get("OPENAI_API_KEY")
+    if not api_key:
+        raise ValueError("OPENAI_API_KEY is not set")
+    # base_url is fixed so OPENAI_BASE_URL (a compatible server) never receives the key
+    client = OpenAI(api_key=api_key, base_url=OPENAI_BASE_URL)
+    return [m.model_dump() for m in client.models.list()]
 
 
 def cache_path(provider: str) -> Path:
@@ -196,6 +209,27 @@ def format_chatgpt_models(models: list[dict]) -> str:
     return "\n".join(f"{name.ljust(width)}    {slug}" for name, slug in rows)
 
 
+def _date(epoch) -> str:
+    """Epoch seconds as YYYY/MM/DD; with only two columns there is room for the full year."""
+    if not isinstance(epoch, (int, float)):
+        return "-"
+    return datetime.fromtimestamp(epoch).strftime("%Y/%m/%d")
+
+
+def format_openai_models(models: list[dict]) -> str:
+    # sorted by ID and ID last, as in the OpenRouter table; the API gives no context,
+    # price or capability fields. owned_by is left out: it is "system" or, for some
+    # older public models, "openai-internal", which says nothing about availability,
+    # and fine-tuned models are already marked by their "ft:" ID prefix. Non-chat
+    # models (embeddings, audio, images) are kept: filtering them by name would drift
+    # as OpenAI adds models.
+    rows = [("CREATED", "ID")] + [
+        (_date(m.get("created")), m["id"]) for m in sorted(models, key=lambda m: m["id"])
+    ]
+    width = max(len(created) for created, _ in rows)
+    return "\n".join(f"{created.ljust(width)} {model_id}" for created, model_id in rows)
+
+
 def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     parser = argparse.ArgumentParser(prog=prog, description="List the models a provider offers")
     # one subparser per provider: listing options such as --free are provider-specific
@@ -214,6 +248,15 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     )
     openrouter.add_argument("--free", action="store_true", help="Only show models whose ID ends with ':free', or text-output models whose input and output prices are both 0")
 
+    openai_parser = sub.add_parser(
+        "openai",
+        help="List OpenAI API models sorted by ID (needs OPENAI_API_KEY)",
+        description="List the models OPENAI_API_KEY can use at api.openai.com, sorted by ID; "
+                    "pass the ID as openai:<id>. Includes non-chat models (embeddings, audio, "
+                    "images) and the key's fine-tuned models. CREATED: creation date. "
+                    "OPENAI_BASE_URL is ignored.",
+    )
+
     chatgpt_parser = sub.add_parser(
         "chatgpt",
         help="List the models your ChatGPT plan offers (after 'llm7shi chatgpt login')",
@@ -222,7 +265,7 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     )
 
     refresh_help = f"Fetch the list even if the cached copy is less than {CACHE_TTL // 60} minutes old"
-    for p in (openrouter, chatgpt_parser):
+    for p in (openrouter, openai_parser, chatgpt_parser):
         p.add_argument("--refresh", action="store_true", help=refresh_help)
 
     args = parser.parse_args(argv)
@@ -240,6 +283,18 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
             return 1
         print(_cache_header(fetched_at, path))
         print(format_chatgpt_models(models))
+        return 0
+
+    if args.provider == "openai":
+        # the list depends on the key, which the cache does not record (that would mean
+        # storing the key or a hash of it); after switching keys, --refresh shows the new one's
+        try:
+            models, fetched_at, path = load_models("openai", fetch_openai_models, args.refresh)
+        except Exception as e:  # missing key, auth or network error: one line, not a traceback
+            print(f"Error: {e}", file=sys.stderr)
+            return 1
+        print(_cache_header(fetched_at, path))
+        print(format_openai_models(models))
         return 0
 
     if args.provider == "openrouter":
