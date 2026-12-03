@@ -17,3 +17,8 @@ Focused on the markdown constructs that actually appear in LLM responses — `**
 - `error(self, text: str)`: Hook for API errors or warning messages. Subclasses can override this to output styled error messages (such as applying `[red]` styling) or pop up alert dialogs.
 
 This inheritance-based design decouples CLI UI orchestration from the core library, ensuring standard terminal outputs and custom Rich displays can coexist cleanly without layout corruption.
+
+### Keeping stdout for the Answer (AnswerStream)
+**Problem**: `error()` and `wait_retry()` write to the stream they are given when it has no hooks, so a CLI streaming to a plain `sys.stdout` got stop warnings, retry messages and countdowns mixed into a redirected answer. `llm7shi translate` solved this with its own wrapper, which `llm7shi chat` needed as well.
+
+**Solution**: `AnswerStream` lives here, next to the hooks it implements, so every CLI that streams an answer to stdout shares one wrapper that sends the hooks to stderr.

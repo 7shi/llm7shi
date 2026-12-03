@@ -532,6 +532,29 @@ def error(text: str, file=None) -> None:
     file.error(text)
 
 
+class AnswerStream:
+    """Output stream for a CLI whose stdout carries the model's answer: the text
+    goes to `out`, while the error()/wait_retry() hooks (stop warnings, retry
+    messages and countdowns) go to stderr, so a redirected stdout holds the
+    answer alone. Without the hooks, error() and wait_retry() below would write
+    them into `out` itself."""
+
+    def __init__(self, out):
+        self.out = out
+
+    def write(self, text: str) -> None:
+        self.out.write(text)
+
+    def flush(self) -> None:
+        self.out.flush()
+
+    def error(self, text: str) -> None:
+        error(text)
+
+    def wait_retry(self, delay: int, message: str = "Retrying...") -> None:
+        wait_retry(delay, message)
+
+
 def wait_retry(delay: int, message: str = "Retrying...", file=None) -> None:
     """Sleep with a visual countdown. Delegates to file.wait_retry() if available, otherwise falls back to stderr."""
     if not (file is not None and hasattr(file, "wait_retry")):

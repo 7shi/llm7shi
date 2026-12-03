@@ -49,6 +49,7 @@ from .terminal import (
     convert_markdown,
     MarkdownStreamConverter,
     ConsoleStream,
+    AnswerStream,
     wait_retry,
     error,
 )
@@ -93,6 +94,7 @@ __all__ = [
     "convert_markdown",
     "MarkdownStreamConverter",
     "ConsoleStream",
+    "AnswerStream",
     "wait_retry",
     "error",
     # utils.py

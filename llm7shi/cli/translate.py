@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from ..client import Client
-from ..terminal import error, wait_retry
+from ..terminal import AnswerStream, error
 
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 
@@ -59,27 +59,6 @@ def load_glossary(path: Path) -> list[dict[str, str]]:
             raise ValueError(f"{path}:{n}: expected 'source<TAB>target'")
         glossary.append({"source": source.strip(), "target": target.strip()})
     return glossary
-
-
-class AnswerStream:
-    """Output stream for the client: the translation goes to `out`, while the
-    error()/wait_retry() hooks (stop warnings, retry messages and countdowns)
-    go to stderr, so a redirected stdout holds the translation alone."""
-
-    def __init__(self, out):
-        self.out = out
-
-    def write(self, text: str) -> None:
-        self.out.write(text)
-
-    def flush(self) -> None:
-        self.out.flush()
-
-    def error(self, text: str) -> None:
-        error(text)
-
-    def wait_retry(self, delay: int, message: str = "Retrying...") -> None:
-        wait_retry(delay, message)
 
 
 def translate(

@@ -162,6 +162,7 @@ Terminal output formatting utilities for better display of streaming responses.
 - `MarkdownStreamConverter` - Stream converter for real-time formatting
 - `bold()` - Simple bold text formatting
 - `ConsoleStream` - Line-buffered terminal stream utility for progress bar coexistence
+- `AnswerStream` - Stream wrapper for a CLI whose stdout carries the answer: text goes to the wrapped stream, stop warnings, retry messages and countdowns to stderr
 - `wait_retry()` - Customizable sleep countdown helper with dynamic padding
 - Bold (`**text**`), inline code (`` `code` ``, bright blue), and fenced ` ``` ` code blocks (inner lines on a gray background)
 - Windows console compatibility

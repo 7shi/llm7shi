@@ -13,6 +13,7 @@ from llm7shi.terminal import (
     convert_markdown,
     MarkdownStreamConverter,
     ConsoleStream,
+    AnswerStream,
     wait_retry,
     BOLD_ON,
     BOLD_OFF,
@@ -817,6 +818,24 @@ class TestConsoleStream:
         stream.error("Failed")
         mock_console.write.assert_called_with("ERROR: Failed")
 
+
+
+class TestAnswerStream:
+    """Text goes to the wrapped stream; error()/wait_retry() hooks go to stderr."""
+
+    def test_text_to_out_hooks_to_stderr(self, capsys):
+        from io import StringIO
+        from unittest.mock import patch
+
+        out = StringIO()
+        stream = AnswerStream(out)
+        stream.write("answer")
+        stream.flush()
+        stream.error("warning")
+        with patch("time.sleep"):
+            stream.wait_retry(1, message="Waiting...")
+        assert out.getvalue() == "answer"
+        assert capsys.readouterr().err == "warning\n\rWaiting... 1s\rWaiting... 0s\n"
 
 
 class TestModuleWaitRetry:
