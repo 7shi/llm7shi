@@ -837,6 +837,14 @@ class TestAnswerStream:
         assert out.getvalue() == "answer"
         assert capsys.readouterr().err == "warning\n\rWaiting... 1s\rWaiting... 0s\n"
 
+    def test_thoughts_file_is_current_stderr(self, monkeypatch):
+        from io import StringIO
+        import sys
+
+        err = StringIO()
+        monkeypatch.setattr(sys, "stderr", err)
+        assert AnswerStream(StringIO()).thoughts_file is err
+
 
 class TestModuleWaitRetry:
     """Test module-level wait_retry function"""

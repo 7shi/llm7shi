@@ -81,7 +81,7 @@ Unit tests for the `Usage` dataclass and the usage.jsonl persistence helpers in 
 #### [test_terminal.py](test_terminal.py) - Terminal Formatting Tests
 Unit tests for terminal output formatting in `llm7shi/terminal.py`.
 
-**Key Features**: Bold formatting, markdown conversion, streaming processing, Windows compatibility.
+**Key Features**: Bold formatting, markdown conversion, streaming processing, Windows compatibility, `AnswerStream` sending its hooks and thinking section to stderr.
 
 #### [test_statusline.py](test_statusline.py) - Progress Display Tests
 Unit tests for the Rich-based `StatusLine`/`StatusLineConsoleStream` in `llm7shi/statusline.py` (requires the `statusline` extra).

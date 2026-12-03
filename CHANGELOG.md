@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **`AnswerStream`** - Output stream (from `llm7shi.terminal`, formerly internal to `llm7shi translate`) that keeps stop warnings, retry messages and countdowns on stderr, so a CLI's redirected stdout holds only the answer
+- **`AnswerStream`** - Output stream (from `llm7shi.terminal`, formerly internal to `llm7shi translate`) that keeps the thinking section, stop warnings, retry messages and countdowns on stderr, so a CLI's redirected stdout holds only the answer
 - **`llm7shi models openai`** - Lists the models your `OPENAI_API_KEY` can use, fine-tuned ones included, sorted by ID with their creation date
 - **`llm7shi models google`** - Lists the models your `GEMINI_API_KEY` can use, sorted by ID with their token limits, whether `google:` can call them, and display name
 - **`llm7shi chat -p/--prompt`** - Sends one message and exits without starting an interactive session; exits with code 1 if the request fails

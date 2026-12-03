@@ -21,4 +21,4 @@ This inheritance-based design decouples CLI UI orchestration from the core libra
 ### Keeping stdout for the Answer (AnswerStream)
 **Problem**: `error()` and `wait_retry()` write to the stream they are given when it has no hooks, so a CLI streaming to a plain `sys.stdout` got stop warnings, retry messages and countdowns mixed into a redirected answer. `llm7shi translate` solved this with its own wrapper, which `llm7shi chat` needed as well.
 
-**Solution**: `AnswerStream` lives here, next to the hooks it implements, so every CLI that streams an answer to stdout shares one wrapper that sends the hooks to stderr.
+**Solution**: `AnswerStream` lives here, next to the hooks it implements, so every CLI that streams an answer to stdout shares one wrapper that sends the hooks to stderr. It also names stderr as its `thoughts_file`, so a reasoning model's thinking section stays out of the redirected answer too (see [monitor.md](monitor.md)).

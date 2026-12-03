@@ -345,6 +345,11 @@ class StreamProcessor:
         """
         self.converter = MarkdownStreamConverter() if markdown else PlainStreamConverter()
         self.file = file
+        # A stream can name another one for the thinking section (its header through
+        # the answer header), e.g. AnswerStream's stderr, so the answer stream holds
+        # the answer alone. _out is where display goes now; _last_char tracks it.
+        self._thoughts_file = getattr(file, "thoughts_file", None) or file
+        self._out = file
         self.thoughts = ""  # Raw server thoughts (verbatim)
         self.text = ""      # Raw server answer text (verbatim)
         self._thoughts_shown = False
@@ -380,6 +385,10 @@ class StreamProcessor:
         if self.thoughts_start_time is None:
             self.thoughts_start_time = time.monotonic()
         if not self._thoughts_shown:
+            # a thought after the answer started stays in the answer stream, where
+            # the display left off (no second header)
+            if not self._answer_shown:
+                self._switch(self._thoughts_file)
             self._emit_header(THINKING_HEADER)
             self._thoughts_shown = True
         self.thoughts += chunk  # Store verbatim
@@ -402,6 +411,7 @@ class StreamProcessor:
         if self._thoughts_shown and not self._answer_shown:
             self._close_section()
             self._emit_header(ANSWER_HEADER)
+            self._switch(self.file)
             self._answer_shown = True
         self.text += chunk  # Store verbatim
         self._emit_stream(chunk)
@@ -434,7 +444,7 @@ class StreamProcessor:
         # Match the providers' "ensure trailing newline" behavior (and emit one for
         # empty output, where _last_char is still "").
         if self.file and self._last_char != "\n" and (self._last_char or self.newline_if_empty):
-            print(flush=True, file=self.file)
+            print(flush=True, file=self._out)
             self._last_char = "\n"
 
     def stop_for_repetition(self, message: str) -> None:
@@ -459,8 +469,14 @@ class StreamProcessor:
         """Print already-converted output and track the last displayed character."""
         if not s or not self.file:
             return
-        print(s, end="", flush=True, file=self.file)
+        print(s, end="", flush=True, file=self._out)
         self._last_char = s[-1]
+
+    def _switch(self, out) -> None:
+        """Send further display to `out`; a no-op when it is the current stream."""
+        if out is not self._out:
+            self._out = out
+            self._last_char = ""  # nothing shown there yet as far as this response goes
 
     def _emit_header(self, header: str) -> None:
         """Display a section header (reproduces ``print(converter.feed(header))``)."""

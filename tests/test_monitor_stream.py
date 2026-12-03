@@ -224,3 +224,42 @@ def test_unclosed_code_fence_in_thoughts_does_not_bleed_into_answer():
     # The "**Answer:**" header must be converted to ANSI bold, not left literal.
     assert "**Answer:**" not in output
     assert "\x1b[1m\x1b[31mAnswer:\x1b[22m\x1b[39m" in output
+
+
+class _SplitStream(io.StringIO):
+    """An answer stream that names another one for the thinking section, as AnswerStream does."""
+
+    def __init__(self):
+        super().__init__()
+        self.thoughts_file = io.StringIO()
+
+
+def test_thinking_section_goes_to_thoughts_file():
+    """From the thinking header through the answer header in thoughts_file; the answer alone in the stream."""
+    out = _SplitStream()
+    processor = StreamProcessor(file=out, markdown=False)
+    processor.add_thought("pondering\n\n")
+    processor.add_text("\n\nthe answer")
+    processor.finalize()
+    assert out.thoughts_file.getvalue() == "🤔 **Thinking...**\n\npondering\n\n💡 **Answer:**\n\n"
+    assert out.getvalue() == "the answer\n"
+    assert processor.thoughts == "pondering\n\n" and processor.text == "\n\nthe answer"
+
+
+def test_thoughts_only_end_in_thoughts_file():
+    """Without an answer (e.g. tool calls) the closing newline ends the thinking section."""
+    out = _SplitStream()
+    processor = StreamProcessor(file=out, markdown=False)
+    processor.add_thought("pondering")
+    processor.newline_if_empty = False
+    processor.finalize()
+    assert out.thoughts_file.getvalue() == "🤔 **Thinking...**\n\npondering\n"
+    assert out.getvalue() == ""
+
+
+def test_answer_only_ignores_thoughts_file():
+    out = _SplitStream()
+    processor = StreamProcessor(file=out, markdown=False)
+    processor.add_text("just the answer")
+    processor.finalize()
+    assert out.getvalue() == "just the answer\n" and out.thoughts_file.getvalue() == ""
