@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-03
+
 ### Added
 - **`AnswerStream`** - Output stream (from `llm7shi.terminal`, formerly internal to `llm7shi translate`) that keeps the thinking section, tool call lines, stop warnings, retry messages and countdowns on stderr, so a CLI's redirected stdout holds only the answer
 - **`llm7shi models openai`** - Lists the models your `OPENAI_API_KEY` can use, fine-tuned ones included, sorted by ID with their creation date
