@@ -328,6 +328,10 @@ Lists the models a provider offers, to pick a value for the `model` argument. Su
   ```bash
   uv run llm7shi chat openrouter:google/gemma-4-31b-it:free -p "Hello"
   ```
+- `--image PATH` (repeatable) attaches images to the first message, as if `/image PATH` had been typed before it; mainly for `-p`. A missing file or the same file twice exits with code 1 before any request:
+  ```bash
+  uv run llm7shi chat google:gemini-2.5-flash -p "What is in this picture?" --image photo.jpg
+  ```
 - `--completions` forces Chat Completions instead of the Responses API for real OpenAI, as in `parse_model_args()`
 - `--bash` (experimental) gives the model a `bash` tool that runs a command in the current directory; each command is shown and runs only after `y` at the `run?` prompt, while Enter declines and any other text declines with that text as the reason the model sees. Output is cut at 10,000 characters and a command times out after 60 seconds; the turn continues until the model answers without a call
 - `--yolo` is `--bash` with every command run without asking; `-p` takes `--yolo` only, since it reads no input to confirm a command with (`-p` with `--bash` is an error):

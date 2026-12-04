@@ -1,6 +1,6 @@
 """`llm7shi chat` CLI: an interactive chat session with one model.
 
-Run with: uv run llm7shi chat <model> [-p PROMPT] [--bash | --yolo]
+Run with: uv run llm7shi chat <model> [-p PROMPT] [--image PATH ...] [--bash | --yolo]
 """
 from __future__ import annotations
 
@@ -121,23 +121,29 @@ def format_stats(usages: list, rates: dict[str, float]) -> str | None:
     return " | ".join(parts)
 
 
+def _add_image(path: str, pending: list[Image]) -> bool:
+    """Load an image into the queue; report the error and return False if it can't be added."""
+    # compared by resolved path so `a.png` and `./a.png` count as the same file
+    if any(image.path and Path(image.path).resolve() == Path(path).resolve() for image in pending):
+        error(f"already attached: {path}")
+        return False
+    try:
+        # loaded now so a bad path is reported here rather than after typing the message
+        pending.append(Image.load(path))
+    except (OSError, ValueError) as e:
+        error(f"{type(e).__name__}: {e}")
+        return False
+    return True
+
+
 def _image_command(arg: str, pending: list[Image]) -> None:
     """Handle /image: queue an image for the next message, list or clear the queue."""
     if arg == "clear":
         pending.clear()
         print("images cleared")
     elif arg:
-        # compared by resolved path so `a.png` and `./a.png` count as the same file
-        if any(image.path and Path(image.path).resolve() == Path(arg).resolve() for image in pending):
-            error(f"already attached: {arg}")
-            return
-        try:
-            # loaded now so a bad path is reported here rather than after typing the message
-            pending.append(Image.load(arg))
-        except (OSError, ValueError) as e:
-            error(f"{type(e).__name__}: {e}")
-            return
-        print(f"image: {pending[-1].describe()}")
+        if _add_image(arg, pending):
+            print(f"image: {pending[-1].describe()}")
     elif pending:
         for image in pending:
             print(f"image: {image.describe()}")
@@ -196,10 +202,14 @@ def _command(client: Client, line: str, pending: list[Image]) -> bool:
 
 
 def chat(client: Client, usage_path: Path | None = None, prompt: str | None = None,
-         yolo: bool = False) -> bool:
+         yolo: bool = False, images: list[Image] | None = None) -> bool:
     """Run the chat loop, or with `prompt` a single turn without reading input; with
     `usage_path`, record the session's usage there on exit; with `yolo`, run the
-    requested commands without asking. Returns False when the single turn failed."""
+    requested commands without asking; `images` go with the first message, as if
+    queued with /image. Returns False when the single turn failed."""
+    # --image fills the /image queue rather than a separate path, so -p and the
+    # session share its rules: sent with one message only, kept after a failed turn
+    pending = list(images or [])
     try:
         import readline  # noqa: F401  line editing and history for input(); absent on Windows
     except ImportError:
@@ -215,11 +225,13 @@ def chat(client: Client, usage_path: Path | None = None, prompt: str | None = No
         print(f"tools: bash ({how})", file=sys.stderr)
     if usage_path is not None:
         print(f"usage: recording to {_display_path(usage_path)}", file=sys.stderr)
+    for image in pending:
+        print(f"image: {image.describe()}", file=sys.stderr)
     try:
         if prompt is not None:
             # sent as is, never parsed as a /command
-            return _turn(client, prompt, [], yolo)
-        _loop(client, yolo)
+            return _turn(client, prompt, pending, yolo)
+        _loop(client, yolo, pending)
         return True
     finally:
         # finally so a session ended with Ctrl+C is still recorded
@@ -229,8 +241,9 @@ def chat(client: Client, usage_path: Path | None = None, prompt: str | None = No
             print_today_totals(usage_path, models=[client.model], file=sys.stderr)
 
 
-def _loop(client: Client, yolo: bool = False) -> None:
-    pending: list[Image] = []  # images for the next message, set by /image
+def _loop(client: Client, yolo: bool = False, pending: list[Image] | None = None) -> None:
+    if pending is None:
+        pending = []  # images for the next message, set by /image or --image
     while True:
         try:
             line = input("> ").strip()
@@ -286,6 +299,9 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     parser.add_argument("-p", "--prompt",
                         help="Send this one message and exit instead of chatting interactively "
                              "(exit code 1 if it fails)")
+    parser.add_argument("--image", action="append", default=[], metavar="PATH",
+                        help="Attach an image to the first message (repeatable); "
+                             "same as /image before typing it")
     parser.add_argument("--save-usage", action="store_true",
                         help="Record usage to usage.jsonl regardless of the model "
                              "(OpenAI models are always recorded)")
@@ -303,6 +319,13 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     if args.prompt is not None and args.bash and not args.yolo:
         # -p reads no input, so a command could never be confirmed
         parser.error("-p cannot ask before running commands: add --yolo to run them without asking")
+
+    images: list[Image] = []
+    for path in args.image:
+        # before the model is resolved (chatgpt: may fetch its model list), so a
+        # bad path exits without touching the network
+        if not _add_image(path, images):
+            return 1
 
     if args.completions:
         import llm7shi.openai
@@ -330,7 +353,7 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     # checked here rather than the one Client bound at import.
     client = Client(model=model, show_params=False, tools=[bash] if args.bash else None,
                     file=AnswerStream(sys.stdout), markdown=sys.stdout.isatty())
-    return 0 if chat(client, usage_path, args.prompt, args.yolo) else 1
+    return 0 if chat(client, usage_path, args.prompt, args.yolo, images) else 1
 
 
 if __name__ == "__main__":

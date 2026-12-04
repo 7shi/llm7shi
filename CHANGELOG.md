@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`llm7shi chat --image`** - Attaches images (repeatable) to the first message, as `/image` does in a session; mainly for `-p`
+
 ### Fixed
 - **`llm7shi chat -p --bash` error message** - Now says to add `--yolo` rather than use it instead of `--bash`, since `--bash --yolo` works too
 

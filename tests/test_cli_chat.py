@@ -287,6 +287,44 @@ def test_image_kept_after_failed_turn(monkeypatch, tmp_path, capsys):
     assert [image.data for image in calls[1][0]["images"]] == [PNG]
 
 
+def test_image_option_with_prompt(monkeypatch, tmp_path, capsys):
+    a, b = tmp_path / "a.png", tmp_path / "b.png"
+    a.write_bytes(PNG)
+    b.write_bytes(PNG + b"b")
+    code, gen = _run_prompt(monkeypatch, "Compare", _reply,
+                            ("test:model", "--image", str(a), "--image", str(b)))
+    assert code == 0
+    sent = gen.call_args.args[0]
+    assert sent[0]["content"] == "Compare"
+    assert [image.data for image in sent[0]["images"]] == [PNG, PNG + b"b"]
+    captured = capsys.readouterr()
+    assert captured.out == "Hi"  # the image lines go to stderr with the model line
+    assert f"image: {a}, image/png" in captured.err and f"image: {b}, image/png" in captured.err
+
+
+def test_image_option_interactive(monkeypatch, tmp_path, capsys):
+    # as if /image had been typed first: listed, sent with the first message only
+    path = tmp_path / "a.png"
+    path.write_bytes(PNG)
+    gen = _run(monkeypatch, ["/image", "Describe", "Again"], _reply,
+               ("test:model", "--image", str(path)))
+    assert f"image: {path}, image/png" in capsys.readouterr().out
+    first = gen.call_args_list[0].args[0]
+    assert [image.data for image in first[0]["images"]] == [PNG]
+    assert "images" not in gen.call_args_list[1].args[0][-1]
+
+
+@pytest.mark.parametrize("names", [["missing.png"], ["a.png", "./a.png"]])
+def test_image_option_error(monkeypatch, tmp_path, capsys, names):
+    (tmp_path / "a.png").write_bytes(PNG)
+    monkeypatch.chdir(tmp_path)
+    args = [arg for name in names for arg in ("--image", name)]
+    code, gen = _run_prompt(monkeypatch, "Hi", _reply, ("test:model", *args))
+    assert code == 1 and gen.call_count == 0
+    err = capsys.readouterr().err
+    assert "FileNotFoundError" in err or "already attached: ./a.png" in err
+
+
 def test_format_stats():
     usages = [Usage(raw={"input_tokens": 1000, "output_tokens": 20}), Usage(raw={"input_tokens": 1000, "output_tokens": 30})]
     assert format_stats([], {}) is None
