@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`llm7shi models llama.cpp` and `llm7shi models strata`** - List the models of the server `llama.cpp:` or `strata:` requests reach (`LLAMA_CPP_HOST`/`STRATA_HOST`, then `OPENAI_BASE_URL`, else the default endpoint), with the context length, input types, parameter count, quantization, load status and name the server reports
+- **Endpoint argument for `llm7shi models openai`, `llama.cpp` and `strata`** - `BASE_URL[|API_KEY_ENV]`, as a model name takes it after `@`, lists another compatible server's models
+
+### Changed
+- **`llm7shi models openai` output** - Adds an `EXPIRED` column with each model's shutdown date
+- **`llm7shi models openrouter` output** - The `EXPIRE` column is renamed `EXPIRED` and shows dates as `YYYY/MM/DD`, like `CREATED` in the other tables, instead of `YYMMDD`
+- **`llm7shi models openai` with `OPENAI_BASE_URL`** - Lists that compatible server's models, as `openai:` requests would reach it, instead of api.openai.com's; `OPENAI_API_KEY` is still never sent to it, and the list is not cached
+
 ## [0.34.0] - 2026-12-04
 
 ### Added

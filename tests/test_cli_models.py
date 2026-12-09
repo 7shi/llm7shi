@@ -9,8 +9,8 @@ from llm7shi.cli import main
 from datetime import datetime
 
 from llm7shi.cli.models import (
-    CACHE_TTL, cache_path, fetch_google_models, fetch_openai_models, format_chatgpt_models, format_google_models,
-    format_openai_models,
+    CACHE_TTL, cache_path, fetch_endpoint_models, fetch_google_models, fetch_openai_models, parse_endpoint, format_chatgpt_models, format_google_models,
+    format_endpoint_models, format_openai_models,
     format_openrouter_models, load_models,
 )
 
@@ -46,7 +46,7 @@ def test_sorted_and_formatted():
     assert [r[-1] for r in rows] == ["a/model:free", "openrouter/auto", "z/paid"]
     assert rows[0] == ["32K", "-", "0", "0", "-", "D-J", "-", "a/model:free"]
     assert rows[1] == ["2M", "-", "var", "var", "-", "---", "-", "openrouter/auto"]
-    assert rows[2] == ["1M", "128K", "3.00", "15.00", "iv", "MTS", "261231", "z/paid"]
+    assert rows[2] == ["1M", "128K", "3.00", "15.00", "iv", "MTS", "2026/12/31", "z/paid"]
 
 
 def test_free_filter():
@@ -95,13 +95,13 @@ def test_openai_format():
     # sorted by ID with the ID last; created is local-time YYYY/MM/DD
     created = datetime(2024, 5, 13, 12).timestamp()
     text = format_openai_models([
-        {"id": "gpt-z", "created": created, "owned_by": "system"},
-        {"id": "ft:gpt-a:org", "created": None, "owned_by": "user-org"},
+        {"id": "gpt-z", "created": created, "owned_by": "system", "shutdown_date": "2026-12-11"},
+        {"id": "ft:gpt-a:org", "created": None, "owned_by": "user-org", "shutdown_date": None},
     ])
     assert text.splitlines() == [
-        "CREATED    ID",
-        "-          ft:gpt-a:org",
-        "2024/05/13 gpt-z",
+        "CREATED    EXPIRED    ID",
+        "-          -          ft:gpt-a:org",
+        "2024/05/13 2026/12/11 gpt-z",
     ]
 
 
@@ -229,3 +229,111 @@ def test_chatgpt_login_logout_clear_cache():
              patch("llm7shi.chatgpt.login", side_effect=chatgpt.ChatGPTError("stop")):
             main(["chatgpt", command])
         assert not path.exists()
+
+
+def _mock_models(client_cls, ids):
+    models = []
+    for model_id in ids:
+        m = Mock()
+        m.model_dump.return_value = {"id": model_id, "created": None}
+        models.append(m)
+    client_cls.return_value.models.list.return_value = models
+
+
+def test_endpoint_parse():
+    assert parse_endpoint("http://h:1/v1") == ("http://h:1/v1", None)
+    assert parse_endpoint("@http://h:1/v1|MY_KEY") == ("http://h:1/v1", "MY_KEY")
+
+
+def test_endpoint_key(monkeypatch):
+    # a placeholder unless a key variable is named; OPENAI_API_KEY is never sent
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    with patch("openai.OpenAI") as client_cls:
+        _mock_models(client_cls, ["m"])
+        assert fetch_endpoint_models("http://h:1/v1") == [{"id": "m", "created": None}]
+        kwargs = client_cls.call_args.kwargs
+        assert (kwargs["api_key"], kwargs["base_url"], kwargs["max_retries"]) == ("not-needed", "http://h:1/v1", 0)
+        assert kwargs["timeout"].connect == 3.0
+
+        monkeypatch.setenv("MY_KEY", "secret")
+        fetch_endpoint_models("http://h:1/v1", "MY_KEY")
+        assert client_cls.call_args.kwargs["api_key"] == "secret"
+
+    monkeypatch.delenv("MY_KEY")
+    try:
+        fetch_endpoint_models("http://h:1/v1", "MY_KEY")
+        assert False, "expected ValueError"
+    except ValueError as e:
+        assert "MY_KEY" in str(e)
+
+
+def test_openai_cli_base_url(monkeypatch, capsys):
+    # OPENAI_BASE_URL lists that server, without the key and without a cache file
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://h:1/v1")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    with patch("openai.OpenAI") as client_cls:
+        _mock_models(client_cls, ["b", "a"])
+        assert main(["models", "openai"]) == 0
+        assert client_cls.call_args.kwargs["base_url"] == "http://h:1/v1"
+        # an endpoint argument wins over the variable
+        assert main(["models", "openai", "http://other:2/v1"]) == 0
+        assert client_cls.call_args.kwargs["base_url"] == "http://other:2/v1"
+    out = capsys.readouterr().out.splitlines()
+    assert out[:4] == ["# http://h:1/v1", "ID", "a", "b"]
+    assert out[4] == "# http://other:2/v1"
+    assert not cache_path("openai").exists()
+
+
+def test_local_server_cli(monkeypatch, capsys):
+    # same endpoint order as requests: host variable, then OPENAI_BASE_URL, then default
+    monkeypatch.delenv("STRATA_HOST", raising=False)
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    with patch("openai.OpenAI") as client_cls:
+        _mock_models(client_cls, ["m"])
+        assert main(["models", "strata"]) == 0
+        assert client_cls.call_args.kwargs["base_url"] == "http://127.0.0.1:47831/v1"
+
+        monkeypatch.setenv("OPENAI_BASE_URL", "http://h:1/v1")
+        assert main(["models", "strata"]) == 0
+        assert client_cls.call_args.kwargs["base_url"] == "http://h:1/v1"
+
+        monkeypatch.setenv("STRATA_HOST", "192.168.0.8")
+        assert main(["models", "strata"]) == 0
+        assert client_cls.call_args.kwargs["base_url"] == "http://192.168.0.8:47832/v1"
+
+        monkeypatch.setenv("LLAMA_CPP_HOST", "box")
+        assert main(["models", "llama.cpp"]) == 0
+        assert client_cls.call_args.kwargs["base_url"] == "http://box:9931/v1"
+
+
+def test_endpoint_cli_error(capsys):
+    with patch("openai.OpenAI") as client_cls:
+        client_cls.return_value.models.list.side_effect = RuntimeError("Connection error.")
+        assert main(["models", "llama.cpp", "http://h:1/v1"]) == 1
+    assert capsys.readouterr().err == "Error: http://h:1/v1: Connection error.\n"
+
+
+def test_endpoint_format():
+    # Strata: the columns it reports, CREATED left out since no model has it
+    strata = [{
+        "id": "ling", "object": "model", "owned_by": "strata", "status": {"value": "loaded"},
+        "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]},
+        "context_length": 131072, "meta": {"label": "Ling Air", "n_ctx": 131072},
+    }]
+    assert format_endpoint_models(strata).splitlines() == [
+        " CTX IN STATUS NAME     ID",
+        "128K i  loaded Ling Air ling",
+    ]
+    # llama-server: CTX from meta.n_ctx (not n_ctx_train), PARAMS and QUANT; "created"
+    # is the request time there, so it is never a column
+    llama = [
+        {"id": "b", "created": 1796793075, "architecture": {"input_modalities": ["text"]},
+         "meta": {"n_ctx": 32768, "n_ctx_train": 262144, "n_params": 2878595584, "ftype": "Q4_K - Medium"}},
+        {"id": "a", "created": 1796793075, "shutdown_date": "2027-01-14",
+         "meta": {"n_params": 27_000_000_000}},
+    ]
+    assert format_endpoint_models(llama).splitlines() == [
+        "CTX IN PARAMS QUANT         EXPIRED    ID",
+        "  - -     27B -             2027/01/14 a",
+        "32K -    2.9B Q4_K - Medium -          b",
+    ]

@@ -100,7 +100,7 @@ The `compat` module, `Client` and the CLI pick the provider from the model's pre
 
 - Without a prefix, names starting with `gemini` go to Gemini and others to OpenAI; an empty model name uses Gemini.
 - For the OpenAI-compatible prefixes (all but `google:`, `chatgpt:` and `ollama:`), `model@base_url` (optionally `|API_KEY_ENV`) overrides the endpoint and any variable above.
-- `llm7shi models google`, `llm7shi models openai`, `llm7shi models openrouter` and `llm7shi models chatgpt` list the model IDs to put after the prefix.
+- `llm7shi models google`, `llm7shi models openai`, `llm7shi models openrouter`, `llm7shi models chatgpt`, `llm7shi models llama.cpp` and `llm7shi models strata` list the model IDs to put after the prefix. `openai`, `llama.cpp` and `strata` ask the server their requests would reach (so `OPENAI_BASE_URL` and the host variables apply), and take the part after `@` as an argument to ask another: `llm7shi models openai 'http://host:8000/v1|MY_API_KEY'`.
 
 ### ChatGPT Plan
 

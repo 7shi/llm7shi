@@ -34,6 +34,34 @@ fine-tuned models, which no public list shows.
 
 **Solution**: List what each API itself reports for the key, rather than a static
 table that could not include them.
+OpenAI's records carry only an ID, a creation time, an owner and a shutdown
+date; the shutdown date is shown since many listed models are retired within
+months, which is what decides whether to pick one.
+
+### OpenAI-Compatible Servers
+**Problem**: `openai:` follows `OPENAI_BASE_URL`, and `llama.cpp:` and `strata:`
+follow their host variables, but the list ignored them: `llm7shi models openai`
+always asked api.openai.com, so with a compatible server configured it showed
+models the requests would not reach, or failed for lack of a key the server
+does not need. Strata also requires a model name with no way to look one up.
+
+**Solution**: Ask the server the requests would reach, resolved by the same
+rules (`local_server_base_url()` in compat for the host variables), and take the
+part a model name puts after `@` (`BASE_URL[|API_KEY_ENV]`) as an argument for
+any other server. The key follows the request rules too: the named variable or a
+placeholder, never `OPENAI_API_KEY`, so a compatible server cannot receive it.
+These lists are not cached: a local server's list changes as models are loaded,
+and one provider name covers any number of servers, so a cache file per provider
+could show another server's list. The header shows the server instead.
+
+Compatible servers agree only on `id`; the rest varies (Strata reports context
+length, input types, load status and a label; llama-server the context length,
+input types, parameter count and quantization). The table shows a column only
+when some model has its field, so it neither drops what a server tells nor
+fills a column with `-`. CTX takes `context_length`, else `meta.n_ctx`, the
+length the server was started with; never `meta.n_ctx_train`, the training
+length. `created` is not shown: llama-server returns the time of the request,
+so on these servers it says nothing about the model.
 
 ### Choosing Columns for llm7shi Callers
 **Problem**: Each model record has around twenty fields; printing them all is

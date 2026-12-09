@@ -121,7 +121,7 @@ Unit tests for `llm7shi chat` in `llm7shi/cli/chat.py`, with generation mocked a
 #### [test_cli_models.py](test_cli_models.py) - Model Listing Command Tests
 Unit tests for `llm7shi models` in `llm7shi/cli/models.py`, with the provider fetches mocked.
 
-**Key Features**: Sorting by ID and column formatting (token counts, prices including router `var`, input abbreviations, the `RTJ` flags, `YYMMDD` expiry, decimal and binary token sizes), `--free` filtering, the OpenAI date/ID list (with `OPENAI_BASE_URL` ignored), the Google table (`GEN` mark, `models/` dropped), the ChatGPT name/ID list, the model-list cache (reuse within the TTL, `--refresh`, broken files, the header line, clearing on ChatGPT login/logout), and dispatch from the `llm7shi` command.
+**Key Features**: Sorting by ID and column formatting (token counts, prices including router `var`, input abbreviations, the `RTJ` flags, `YYYY/MM/DD` expiry, decimal and binary token sizes), `--free` filtering, the OpenAI date/ID list (with `OPENAI_BASE_URL` ignored), the Google table (`GEN` mark, `models/` dropped), the ChatGPT name/ID list, the model-list cache (reuse within the TTL, `--refresh`, broken files, the header line, clearing on ChatGPT login/logout), and dispatch from the `llm7shi` command.
 
 ## Running Tests
 

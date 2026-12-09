@@ -110,6 +110,18 @@ def _host_base_url(env: str, default_port: int) -> Optional[str]:
     return f"{scheme}://{rest}/v1"
 
 
+def local_server_base_url(vendor: str) -> Optional[str]:
+    """Endpoint of a LOCAL_SERVER_VENDORS vendor: its own host variable, then None
+    when OPENAI_BASE_URL is set (left for the caller to read), else the default."""
+    env, port, default_url = LOCAL_SERVER_VENDORS[vendor]
+    base_url = _host_base_url(env, port)
+    if base_url:
+        return base_url
+    if "OPENAI_BASE_URL" in os.environ:
+        return None
+    return default_url
+
+
 # Type alias for message content
 MessageContent = Union[List[str], List[Dict[str, str]]]
 
@@ -236,12 +248,9 @@ def generate_with_schema(
         # An explicit "@" wins, then the vendor's own host variable; OPENAI_BASE_URL
         # is respected if set, and the default endpoint is the last resort.
         if "@" not in actual_model:
-            env, port, default_url = LOCAL_SERVER_VENDORS[vendor_prefix]
-            base_url = _host_base_url(env, port)
+            base_url = local_server_base_url(vendor_prefix)
             if base_url:
                 actual_model = f"{actual_model}@{base_url}"
-            elif "OPENAI_BASE_URL" not in os.environ:
-                actual_model = f"{actual_model}@{default_url}"
 
         return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, include_thoughts=include_thoughts, reasoning_effort=reasoning_effort, tools=definitions, extra_body=extra_body, markdown=markdown)
 
