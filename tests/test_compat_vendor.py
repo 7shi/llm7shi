@@ -609,6 +609,30 @@ class TestStrataPrefix:
         generate_with_schema(contents=["Test"], model="strata:my-model")
         assert mock_generate.call_args.kwargs["base_url"] == "http://192.168.x.y:47832/v1"
 
+    @pytest.mark.parametrize("vendor, key_env", [("llama.cpp", "LLAMA_CPP_API_KEY"), ("strata", "STRATA_API_KEY")])
+    @patch('llm7shi.openai.generate_content')
+    def test_api_key_env(self, mock_generate, vendor, key_env, monkeypatch):
+        """The vendor's key variable is sent when set, to the resolved endpoint only"""
+        monkeypatch.delenv("LLAMA_CPP_HOST", raising=False)
+        monkeypatch.setenv("STRATA_HOST", "192.168.x.y")
+        monkeypatch.setenv("OPENAI_BASE_URL", "http://192.168.x.z:8000/v1")
+        mock_generate.return_value = "response"
+
+        generate_with_schema(contents=["Test"], model=f"{vendor}:my-model")
+        assert mock_generate.call_args.kwargs["api_key_env"] is None
+
+        monkeypatch.setenv(key_env, "secret")
+        generate_with_schema(contents=["Test"], model=f"{vendor}:my-model")
+        kwargs = mock_generate.call_args.kwargs
+        assert kwargs["model"] == "my-model" and kwargs["api_key_env"] == key_env
+        # OPENAI_BASE_URL is resolved here, since "|ENV" needs an endpoint before it
+        expected = "http://192.168.x.y:47832/v1" if vendor == "strata" else "http://192.168.x.z:8000/v1"
+        assert kwargs["base_url"] == expected
+
+        # an explicit "@" names its own key, so the variable is not sent there
+        generate_with_schema(contents=["Test"], model=f"{vendor}:my-model@http://other:1/v1")
+        assert mock_generate.call_args.kwargs["api_key_env"] is None
+
     @pytest.mark.parametrize("model", ["strata:", "strata:@http://192.168.x.y:8000/v1"])
     @patch('llm7shi.openai.generate_content')
     def test_empty_model_raises(self, mock_generate, model, monkeypatch):

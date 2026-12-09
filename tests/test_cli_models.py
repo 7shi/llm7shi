@@ -337,3 +337,17 @@ def test_endpoint_format():
         "  - -     27B -             2027/01/14 a",
         "32K -    2.9B Q4_K - Medium -          b",
     ]
+
+
+def test_local_server_cli_api_key(monkeypatch):
+    # the vendor's key variable is used when set, as in requests
+    monkeypatch.setenv("STRATA_HOST", "192.168.0.8")
+    monkeypatch.setenv("STRATA_API_KEY", "secret")
+    with patch("openai.OpenAI") as client_cls:
+        _mock_models(client_cls, ["m"])
+        assert main(["models", "strata"]) == 0
+        kwargs = client_cls.call_args.kwargs
+        assert (kwargs["api_key"], kwargs["base_url"]) == ("secret", "http://192.168.0.8:47832/v1")
+        # an explicit endpoint names its own key
+        assert main(["models", "strata", "http://other:1/v1"]) == 0
+        assert client_cls.call_args.kwargs["api_key"] == "not-needed"

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`LLAMA_CPP_API_KEY` and `STRATA_API_KEY`** - When set, `llama.cpp:` and `strata:` requests (and `llm7shi models llama.cpp`/`strata`) send the key, for servers started with an API key; unset, they stay keyless as before
 - **`llm7shi models llama.cpp` and `llm7shi models strata`** - List the models of the server `llama.cpp:` or `strata:` requests reach (`LLAMA_CPP_HOST`/`STRATA_HOST`, then `OPENAI_BASE_URL`, else the default endpoint), with the context length, input types, parameter count, quantization, load status and name the server reports
 - **Endpoint argument for `llm7shi models openai`, `llama.cpp` and `strata`** - `BASE_URL[|API_KEY_ENV]`, as a model name takes it after `@`, lists another compatible server's models
 

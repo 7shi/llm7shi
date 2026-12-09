@@ -83,14 +83,14 @@ def fill_default_model(model: str) -> str:
     return f"{vendor}:{name}"
 
 
-# Local servers: env var naming the host, port when that host omits one, and
-# endpoint when neither it nor OPENAI_BASE_URL is set
+# Local servers: env var naming the host, port when that host omits one, endpoint
+# when neither it nor OPENAI_BASE_URL is set, and env var holding an optional key
 LOCAL_SERVER_VENDORS = {
     # llama-server's default port since llama.cpp v0.7.0 (8080 before)
-    "llama.cpp": ("LLAMA_CPP_HOST", 9931, "http://localhost:9931/v1"),
+    "llama.cpp": ("LLAMA_CPP_HOST", 9931, "http://localhost:9931/v1", "LLAMA_CPP_API_KEY"),
     # 47832, not the 127.0.0.1-only default 47831: a host named in STRATA_HOST is
     # reached over the network, which Strata serves on a separate port
-    "strata": ("STRATA_HOST", 47832, "http://127.0.0.1:47831/v1"),
+    "strata": ("STRATA_HOST", 47832, "http://127.0.0.1:47831/v1", "STRATA_API_KEY"),
 }
 
 
@@ -113,13 +113,23 @@ def _host_base_url(env: str, default_port: int) -> Optional[str]:
 def local_server_base_url(vendor: str) -> Optional[str]:
     """Endpoint of a LOCAL_SERVER_VENDORS vendor: its own host variable, then None
     when OPENAI_BASE_URL is set (left for the caller to read), else the default."""
-    env, port, default_url = LOCAL_SERVER_VENDORS[vendor]
+    env, port, default_url, _ = LOCAL_SERVER_VENDORS[vendor]
     base_url = _host_base_url(env, port)
     if base_url:
         return base_url
     if "OPENAI_BASE_URL" in os.environ:
         return None
     return default_url
+
+
+def local_server_endpoint(vendor: str) -> str:
+    """`base_url[|API_KEY_ENV]` that a LOCAL_SERVER_VENDORS vendor's requests use
+    when the model names no "@": the endpoint (OPENAI_BASE_URL resolved too), and
+    the vendor's key variable only when it is set, since these servers usually
+    take no key."""
+    base_url = local_server_base_url(vendor) or os.environ["OPENAI_BASE_URL"]
+    key_env = LOCAL_SERVER_VENDORS[vendor][3]
+    return f"{base_url}|{key_env}" if os.environ.get(key_env) else base_url
 
 
 # Type alias for message content
@@ -234,23 +244,31 @@ def generate_with_schema(
         return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, extra_body=extra_body, send_stream_options=vendor_config.get("send_stream_options", True), tools=definitions, markdown=markdown)
 
     elif vendor_prefix in LOCAL_SERVER_VENDORS:
-        # strata: shares this branch since it is also keyless; it differs in its
-        # endpoints (see LOCAL_SERVER_VENDORS) and in requiring a model name (see
+        # strata: shares this branch since it is also usually keyless; it differs in
+        # its endpoints (see LOCAL_SERVER_VENDORS) and in requiring a model name (see
         # fill_default_model()).
-        # llama-server needs no API key and ignores the model name (it serves one model
-        # at a time), so unlike OPENAI_COMPATIBLE_VENDORS there's no api_key_env and no
-        # meaningful default_model - "local" is just a display placeholder.
+        # llama-server needs no API key unless started with --api-key, and ignores the
+        # model name (it serves one model at a time), so unlike OPENAI_COMPATIBLE_VENDORS
+        # the key variable is optional and there's no meaningful default_model - "local"
+        # is just a display placeholder.
         if vendor_prefix == "strata":
             fill_default_model(model)  # raises without a model name
         if not actual_model:
             actual_model = "local"
 
         # An explicit "@" wins, then the vendor's own host variable; OPENAI_BASE_URL
-        # is respected if set, and the default endpoint is the last resort.
+        # is respected if set, and the default endpoint is the last resort. The key
+        # variable is added only then: an explicit "@" names its own (as "|ENV"), so
+        # the key never goes to a server the variable was not set for.
         if "@" not in actual_model:
-            base_url = local_server_base_url(vendor_prefix)
-            if base_url:
-                actual_model = f"{actual_model}@{base_url}"
+            key_env = LOCAL_SERVER_VENDORS[vendor_prefix][3]
+            if os.environ.get(key_env):
+                actual_model = f"{actual_model}@{local_server_endpoint(vendor_prefix)}"
+            else:
+                # without a key, OPENAI_BASE_URL is left for the client to read
+                base_url = local_server_base_url(vendor_prefix)
+                if base_url:
+                    actual_model = f"{actual_model}@{base_url}"
 
         return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, include_thoughts=include_thoughts, reasoning_effort=reasoning_effort, tools=definitions, extra_body=extra_body, markdown=markdown)
 

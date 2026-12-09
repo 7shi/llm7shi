@@ -55,6 +55,8 @@ As the library evolved, we realized that different LLM providers have significan
 
 **Solution**: Handled as its own `elif` branch instead of a dict entry. It falls back to its default endpoint only when `OPENAI_BASE_URL` is *also* unset, so a user who already pointed that env var elsewhere (see [openai.md](openai.md)'s `effective_base_url`) isn't overridden by the vendor default. No `api_key_env` is set, so `openai.py`'s existing placeholder logic for keyless endpoints applies unchanged.
 
+A server can still require a key (llama-server's `--api-key`, or Strata exposed on a network), so each vendor reads an optional key variable (`LLAMA_CPP_API_KEY`, `STRATA_API_KEY`), named after its host variable. It is added as `|ENV` only when set, keeping the keyless default, and only when the model names no `@`: an explicit endpoint may be another server, which should get only the key named with it. Because `|ENV` needs an endpoint before it, `OPENAI_BASE_URL` is then resolved in compat rather than left to the client.
+
 ### Per-Vendor `send_stream_options`
 **Problem**: Chat Completions requests always carried `stream_options={"include_usage": True}`, since OpenAI and OpenRouter return no usage without it. Sarashina rejects any parameter it doesn't document, `stream_options` included, with a 400 (`Invalid JSON or disallowed fields`), so every `sarashina:` call failed.
 

@@ -488,7 +488,7 @@ Each module:
 
 ## Environment Setup
 
-The environment variables each vendor prefix reads (API keys, `OLLAMA_HOST`, `LLAMA_CPP_HOST`, `STRATA_HOST`, `OPENAI_BASE_URL`) are listed in the root README's [Vendor Prefixes](../README.md#vendor-prefixes).
+The environment variables each vendor prefix reads (API keys, `OLLAMA_HOST`, `LLAMA_CPP_HOST`, `STRATA_HOST`, `LLAMA_CPP_API_KEY`, `STRATA_API_KEY`, `OPENAI_BASE_URL`) are listed in the root README's [Vendor Prefixes](../README.md#vendor-prefixes).
 
 ### Custom OpenAI-Compatible Endpoints
 For authenticated custom endpoints, set a custom environment variable:

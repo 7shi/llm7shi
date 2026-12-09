@@ -95,8 +95,8 @@ The `compat` module, `Client` and the CLI pick the provider from the model's pre
 | `cerebras:` | Cerebras | `CEREBRAS_API_KEY` |
 | `sarashina:` | SB Intuitions Sarashina | `SARASHINA_API_KEY` |
 | `ollama:` | Ollama | `OLLAMA_HOST` (read by the `ollama` package) |
-| `llama.cpp:` | llama-server | `LLAMA_CPP_HOST` (`host[:port]`, port 9931 if omitted), then `OPENAI_BASE_URL`, else `http://localhost:9931/v1` |
-| `strata:` | Strata (model name required) | `STRATA_HOST` (`host[:port]`, port 47832 if omitted), then `OPENAI_BASE_URL`, else `http://127.0.0.1:47831/v1` |
+| `llama.cpp:` | llama-server | `LLAMA_CPP_HOST` (`host[:port]`, port 9931 if omitted), then `OPENAI_BASE_URL`, else `http://localhost:9931/v1`; `LLAMA_CPP_API_KEY` if the server needs a key |
+| `strata:` | Strata (model name required) | `STRATA_HOST` (`host[:port]`, port 47832 if omitted), then `OPENAI_BASE_URL`, else `http://127.0.0.1:47831/v1`; `STRATA_API_KEY` if the server needs a key |
 
 - Without a prefix, names starting with `gemini` go to Gemini and others to OpenAI; an empty model name uses Gemini.
 - For the OpenAI-compatible prefixes (all but `google:`, `chatgpt:` and `ollama:`), `model@base_url` (optionally `|API_KEY_ENV`) overrides the endpoint and any variable above.

@@ -12,7 +12,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-from ..compat import LOCAL_SERVER_VENDORS, local_server_base_url
+from ..compat import LOCAL_SERVER_VENDORS, local_server_endpoint
 from ..usage import _display_path
 
 OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
@@ -407,13 +407,13 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     )
 
     local_parsers = []
-    for vendor, env in (("llama.cpp", "LLAMA_CPP_HOST"), ("strata", "STRATA_HOST")):
+    for vendor, (env, _, _, key_env) in LOCAL_SERVER_VENDORS.items():
         local_parsers.append(sub.add_parser(
             vendor,
             help=f"List the models of the server {vendor}: reaches, sorted by ID",
             description=f"List the models of the server {vendor}: requests reach ({env}, then "
-                        f"OPENAI_BASE_URL, else the default endpoint), sorted by ID; pass the "
-                        f"ID as {vendor}:<id>. Not cached. Columns appear when the server "
+                        f"OPENAI_BASE_URL, else the default endpoint; with {key_env} if set), "
+                        f"sorted by ID; pass the ID as {vendor}:<id>. Not cached. Columns appear when the server "
                         f"reports them: CTX: context length. IN: non-text inputs (i=image "
                         f"f=file a=audio v=video). PARAMS: parameter count. QUANT: "
                         f"quantization. STATUS: e.g. loaded. EXPIRED: shutdown date. "
@@ -474,8 +474,7 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
         return 0
 
     if args.provider in LOCAL_SERVER_VENDORS:
-        base_url = local_server_base_url(args.provider) or os.environ["OPENAI_BASE_URL"]
-        return _print_endpoint_models(args.endpoint or base_url)
+        return _print_endpoint_models(args.endpoint or local_server_endpoint(args.provider))
 
     if args.provider == "openai" and (args.endpoint or os.environ.get("OPENAI_BASE_URL")):
         return _print_endpoint_models(args.endpoint or os.environ["OPENAI_BASE_URL"])
