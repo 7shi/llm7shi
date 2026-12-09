@@ -60,8 +60,9 @@ def parse_endpoint(endpoint: str) -> tuple[str, str | None]:
 def fetch_endpoint_models(base_url: str, api_key_env: str | None = None) -> list[dict]:
     """GET /models at an OpenAI-compatible server, with the key requests to it use:
     the one named by api_key_env, else a placeholder, never OPENAI_API_KEY."""
-    import httpx
-    from openai import OpenAI
+    # openai's own Timeout, not httpx's: newer openai releases run on httpx2 and
+    # reject an httpx.Timeout
+    from openai import OpenAI, Timeout
 
     if api_key_env is not None:
         api_key = os.environ.get(api_key_env)
@@ -72,7 +73,7 @@ def fetch_endpoint_models(base_url: str, api_key_env: str | None = None) -> list
     # no retries and a short connect timeout: a failure is usually a server that is
     # not running or a wrong address, which retrying cannot fix, and rerunning is cheap
     # (the defaults spent about 20 s on an unreachable host before giving up)
-    client = OpenAI(api_key=api_key, base_url=base_url, timeout=httpx.Timeout(30.0, connect=3.0), max_retries=0)
+    client = OpenAI(api_key=api_key, base_url=base_url, timeout=Timeout(30.0, connect=3.0), max_retries=0)
     return [m.model_dump() for m in client.models.list()]
 
 

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **`llm7shi models openai`/`llama.cpp`/`strata` with a compatible server** - No longer fails with `Invalid timeout` on newer `openai` releases, which run on `httpx2`
+
 ## [0.35.0] - 2026-12-09
 
 ### Added
