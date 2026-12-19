@@ -116,9 +116,19 @@ The usage tests needed one fix of their own: on Windows `tmp_path` lies under th
 
 A long-running process failed mid-run with `CredentialStoreError: The OS keyring could not be used: Failed to create the collection: Remote peer disconnected`. Every `chatgpt:` request builds a fresh `AuthManager`, and loading or saving the credential file read the keyring each time, so a Secret Service connection that went away after startup broke the next request although the credentials had not changed.
 
-The key now stays in memory after the first read. It is a locally generated Fernet key, not anything issued by OpenAI, and the "key stays fixed" property above means it never needs re-reading in normal operation. Two cases still go to the keyring:
+The key now stays in memory after the first read. It is a locally generated Fernet key, not anything issued by OpenAI: a symmetric key that both encrypts and decrypts `secrets`, created only when the keyring holds none (first save, or after the key was lost), and left in place by re-login, refresh and sign-out. With the "key stays fixed" property above, it never needs re-reading in normal operation. Two cases still go to the keyring:
 
 - **Stale key**: if another process re-created the key after a keyring reset, it also re-encrypted the file, so a blob the cached key cannot decrypt triggers one re-read before being treated as lost.
 - **Login**: always re-reads, since it is the step that checks the keyring and the key it saves with must be the one other processes will find.
 
 The first read in a process still needs a working keyring. A refresh saved after a keyring reset would encrypt with a key no longer in the keyring, leaving other processes signed out until the next login; that case was left alone.
+
+Only the key is cached. The credential file is still read on every request, and a 401 re-reads it under the refresh lock before refreshing, so tokens another process rotated are picked up as before.
+
+### What the Encryption Protects
+
+The protection is scoped to `chatgpt.json` leaking on its own: picked up by a backup or a dotfile sync, committed or sent by mistake, or copied to another machine. Those are the likely leaks in everyday use, and without the key the file holds nothing usable.
+
+It does not protect against code running as the same user, and is not meant to. Such code can read the key from the keyring, the tokens from a running process, or the browser's ChatGPT session; no application-level measure changes that.
+
+Within that scope, keeping the key in memory loses nothing. An unlocked Secret Service keyring (and Windows Credential Manager) hands its items to any process of the same user over D-Bus or the API, with no per-application check, whereas reading another process's memory needs ptrace, which Yama's common `ptrace_scope=1` limits to descendants. The keyring adds protection only while it is locked or when the disk is read offline, and the cache does not change either case, since the key is still never written to disk in plain text.
