@@ -111,3 +111,14 @@ The usage tests needed one fix of their own: on Windows `tmp_path` lies under th
 - **File permissions on Windows**: `0600` has no effect there; the secrets are protected by the encryption alone.
 - **Plan limits**: remaining five-hour or weekly limits are not available through the API; the usage-limit error links to [ChatGPT Settings → Usage](https://chatgpt.com/settings/usage).
 - **Preview**: plan usage is a preview feature, and the rules above are as of 2026-11-26.
+
+## Follow-up: Keyring Read Once per Process (2026-12-19)
+
+A long-running process failed mid-run with `CredentialStoreError: The OS keyring could not be used: Failed to create the collection: Remote peer disconnected`. Every `chatgpt:` request builds a fresh `AuthManager`, and loading or saving the credential file read the keyring each time, so a Secret Service connection that went away after startup broke the next request although the credentials had not changed.
+
+The key now stays in memory after the first read. It is a locally generated Fernet key, not anything issued by OpenAI, and the "key stays fixed" property above means it never needs re-reading in normal operation. Two cases still go to the keyring:
+
+- **Stale key**: if another process re-created the key after a keyring reset, it also re-encrypted the file, so a blob the cached key cannot decrypt triggers one re-read before being treated as lost.
+- **Login**: always re-reads, since it is the step that checks the keyring and the key it saves with must be the one other processes will find.
+
+The first read in a process still needs a working keyring. A refresh saved after a keyring reset would encrypt with a key no longer in the keyring, leaving other processes signed out until the next login; that case was left alone.

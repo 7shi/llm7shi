@@ -68,6 +68,7 @@ def env(monkeypatch, tmp_path):
     scenario dict: set keys before calling login() to change the mocks."""
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     previous = keyring.get_keyring()
+    monkeypatch.setattr(cg, "_cached_key", None)
     ring = MemoryKeyring()
     keyring.set_keyring(ring)
     sc = {"token_calls": [], "ring": ring}
@@ -201,6 +202,7 @@ def test_plaintext_keyring_is_refused(env):
 def test_lost_key_requires_login_but_keeps_registration(env):
     login(env)
     env["ring"].store.clear()
+    cg._cached_key = None  # as seen by a new process
     auth = cg.AuthManager()
     assert auth.undecryptable
     with pytest.raises(cg.LoginRequired, match="could not be decrypted"):
@@ -208,6 +210,30 @@ def test_lost_key_requires_login_but_keeps_registration(env):
     auth, _, p = login(env)
     assert isinstance(auth, cg.AuthManager)
     assert p["client_id"] == ISSUED and "login_hint" not in p  # email was encrypted with the lost key
+
+
+def test_key_is_read_from_keyring_once_per_process(env):
+    """Requests keep working after the keyring becomes unreachable mid-process."""
+    login(env)
+
+    class BrokenKeyring(MemoryKeyring):
+        def get_password(self, service, username):
+            raise keyring.errors.KeyringError("Remote peer disconnected")
+
+    keyring.set_keyring(BrokenKeyring())
+    auth = cg.AuthManager()
+    assert auth.secrets["refresh_token"] == "RT-SECRET-1"
+    auth.save()
+
+
+def test_stale_cached_key_is_reloaded(env):
+    """Another process re-created the key and re-encrypted the file."""
+    login(env)
+    cg._cached_key = cg.Fernet.generate_key()  # what this process saw before the reset
+    auth = cg.AuthManager()
+    assert not auth.undecryptable
+    assert auth.secrets["refresh_token"] == "RT-SECRET-1"
+    assert cg._cached_key == env["ring"].store[(cg.KEYRING_SERVICE, cg.KEYRING_USERNAME)].encode("ascii")
 
 
 # --- registration / reauthorization ------------------------------------------------

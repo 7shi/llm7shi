@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **`chatgpt:` in long-running processes** - The keyring is read once per process, so requests no longer fail with `CredentialStoreError` when the keyring becomes unreachable mid-run
+
 ## [0.35.1] - 2026-12-09
 
 ### Fixed

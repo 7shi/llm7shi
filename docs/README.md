@@ -240,6 +240,7 @@ Key topics:
 - Windows Credential Manager's 2,560-byte UTF-16 limit against a 2,106-character access token
 - The Codex CLI's key-in-keyring, encrypted-file design applied on every OS; host ID, client ID and issuer the only plain-text fields
 - `ChatGPTStreamGenerator`: 401 refresh-and-retry, `response.completed` as the only success, no retry on the 429 usage limit
+- Follow-up: the key read from the keyring once per process, so requests survive the keyring going away mid-run
 
 ### [20261127-summary-parts.md](20261127-summary-parts.md) - Reasoning Summary Parts Run Together
 Why the Responses API reasoning summary was displayed without line breaks, and the fix.

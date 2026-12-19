@@ -197,8 +197,21 @@ def _check_keyring():
                 "gnome-keyring or KeePassXC.")
 
 
-def _load_key(create: bool = False) -> Optional[bytes]:
-    """The Fernet key from the OS keyring, generated on first use if `create`."""
+# Every request builds an AuthManager, so without this each one would go to the keyring
+# and fail once it becomes unreachable mid-run (a Secret Service daemon that exits:
+# "Remote peer disconnected"). The key never changes and the decrypted tokens are in
+# memory anyway, so keeping it for the life of the process exposes nothing new.
+_cached_key: Optional[bytes] = None
+
+
+def _load_key(create: bool = False, reload: bool = False) -> Optional[bytes]:
+    """The Fernet key from the OS keyring, generated on first use if `create`.
+
+    Served from the process cache unless `reload`, which reads the keyring again.
+    """
+    global _cached_key
+    if _cached_key is not None and not reload:
+        return _cached_key
     _check_keyring()
     try:
         key = keyring.get_password(KEYRING_SERVICE, KEYRING_USERNAME)
@@ -207,7 +220,8 @@ def _load_key(create: bool = False) -> Optional[bytes]:
             keyring.set_password(KEYRING_SERVICE, KEYRING_USERNAME, key)
     except keyring.errors.KeyringError as e:
         raise CredentialStoreError(f"The OS keyring could not be used: {e}") from e
-    return key.encode("ascii") if key else None
+    _cached_key = key.encode("ascii") if key else None
+    return _cached_key
 
 
 @functools.lru_cache(maxsize=None)
@@ -300,14 +314,22 @@ class AuthManager:
         self.undecryptable = False
         blob = self.record.pop("secrets", None)
         if blob:
-            key = _load_key()
             try:
-                if key is None:
-                    raise InvalidToken
-                self.secrets = json.loads(Fernet(key).decrypt(blob.encode("ascii")))
+                self.secrets = self._decrypt(blob, _load_key())
             except InvalidToken:
-                # signed out rather than an error (chatgpt.md: Losing the Key Is Recoverable)
-                self.undecryptable = True
+                try:
+                    # the cached key may be stale: another process re-created the key
+                    # (after a keyring reset) and re-encrypted the file with it
+                    self.secrets = self._decrypt(blob, _load_key(reload=True))
+                except InvalidToken:
+                    # signed out rather than an error (chatgpt.md: Losing the Key Is Recoverable)
+                    self.undecryptable = True
+
+    @staticmethod
+    def _decrypt(blob: str, key: Optional[bytes]) -> dict:
+        if key is None:
+            raise InvalidToken
+        return json.loads(Fernet(key).decrypt(blob.encode("ascii")))
 
     def save(self):
         data = dict(self.record)
@@ -549,7 +571,9 @@ def login(path=None, *, browser: bool = True, consent: bool = False, out=sys.std
     saved client ID with the same host ID.
     """
     auth = AuthManager(path)
-    _load_key(create=True)  # fail on an unusable keyring before the browser is involved
+    # fail on an unusable keyring before the browser is involved; reload so that
+    # save() encrypts with the key actually in the keyring, not a stale cached one
+    _load_key(create=True, reload=True)
     if not auth.record.get("ext_agent_host_id"):
         # chosen and persisted before the first sign-in (overview: Host-ID)
         auth.record["ext_agent_host_id"] = f"urn:uuid:{uuid.uuid4()}"
