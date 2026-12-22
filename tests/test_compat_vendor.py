@@ -19,7 +19,7 @@ import os
 os.environ["GEMINI_API_KEY"] = "dummy"
 os.environ["OPENAI_API_KEY"] = "dummy"
 
-from llm7shi.compat import generate_with_schema
+from llm7shi.compat import OPENAI_COMPATIBLE_VENDORS, generate_with_schema
 
 
 class TestVendorPrefixSelection:
@@ -646,7 +646,7 @@ class TestStrataPrefix:
 
 
 class TestOpenRouterReasoningControl:
-    """Test OpenRouter-only reasoning control via include_thoughts/reasoning_effort"""
+    """Test reasoning control via include_thoughts (OpenRouter only) and reasoning_effort"""
     # enabled must be sent explicitly for both states: some models (e.g. google/gemma)
     # don't emit reasoning unless requested, and the control must not leak to other vendors
 
@@ -710,9 +710,34 @@ class TestOpenRouterReasoningControl:
         assert "reasoning_effort" not in sent
         assert kwargs == original
 
+    @pytest.mark.parametrize("vendor", ["groq", "grok", "cerebras", "sarashina"])
+    @patch('llm7shi.openai.OpenAI')
+    def test_other_vendors_reasoning_effort(self, mock_openai_cls, vendor, monkeypatch):
+        """Other vendors get the top-level param, only when given; it wins over extra_body"""
+        monkeypatch.setenv(OPENAI_COMPATIBLE_VENDORS[vendor]["api_key_env"], "dummy")
+        mock_create = mock_openai_cls.return_value.chat.completions.create
+        mock_create.side_effect = lambda **kwargs: iter([])
+
+        def send(**kwargs):
+            generate_with_schema(contents=["Test"], model=f"{vendor}:some-model",
+                                 file=None, show_params=False, **kwargs)
+            return mock_create.call_args.kwargs
+
+        sent = send(reasoning_effort="low")
+        assert sent["reasoning_effort"] == "low"
+        assert "extra_body" not in sent
+
+        assert "reasoning_effort" not in send()
+
+        body = {"reasoning_effort": "high", "top_k": 20}
+        sent = send(reasoning_effort="low", extra_body=body)
+        assert sent["reasoning_effort"] == "low"
+        assert sent["extra_body"] == {"top_k": 20}
+        assert body == {"reasoning_effort": "high", "top_k": 20}
+
     @patch('llm7shi.openai.generate_content')
     def test_groq_no_reasoning_control(self, mock_generate):
-        """Reasoning control is openrouter-only; groq is unaffected"""
+        """include_thoughts control is openrouter-only; groq is unaffected"""
         mock_generate.return_value = "response"
 
         generate_with_schema(

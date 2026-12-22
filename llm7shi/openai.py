@@ -467,8 +467,8 @@ def generate_content(
     # templates check (`enable_thinking`), injected via `extra_body.chat_template_kwargs`
     # since it isn't a real API param. Only takes effect when the caller actually passes
     # these through (openai:/llama.cpp:/strata: vendors). For OPENAI_COMPATIBLE_VENDORS
-    # compat.py passes neither, so this is a no-op: openrouter: carries both in
-    # `extra_body.reasoning` instead, and the rest (groq:, ...) ignore them for now.
+    # compat.py never passes include_thoughts, and passes reasoning_effort except for
+    # openrouter:, which carries both in `extra_body.reasoning` instead.
     completion_kwargs = dict(kwargs)
     if completion_kwargs.get("tools"):
         completion_kwargs["tools"] = [{"type": "function", "function": d} for d in completion_kwargs["tools"]]

@@ -164,7 +164,7 @@ def generate_with_schema(
         system_prompt: System prompt as string
         include_thoughts: Whether to include thinking process (Gemini and Ollama; for Gemini, False also sends thinking_budget=0 unless given, except Gemma/Pro models; for OpenRouter, False disables reasoning via reasoning.enabled=False, and a given reasoning_effort is then not sent; for openai and chatgpt, False disables reasoning via reasoning.effort="none" (or the given reasoning_effort) without a summary; for llama.cpp, False sends chat_template_kwargs.enable_thinking=False)
         thinking_budget: Optional thinking budget (Gemini only)
-        reasoning_effort: Optional reasoning effort - "none"/"minimal"/"low"/"medium"/"high"/"xhigh"/"max" (openai and chatgpt, default: "medium", or "none" with include_thoughts=False; llama.cpp and strata, forwarded as the top-level reasoning_effort param, server-dependent range e.g. "low"/"medium"/"xhigh" for Qwen3.8; OpenRouter, sent as reasoning.effort, where "none" disables reasoning like include_thoughts=False). Currently ignored for the other vendors
+        reasoning_effort: Optional reasoning effort - "none"/"minimal"/"low"/"medium"/"high"/"xhigh"/"max" (openai and chatgpt, default: "medium", or "none" with include_thoughts=False; llama.cpp and strata, forwarded as the top-level reasoning_effort param, server-dependent range e.g. "low"/"medium"/"xhigh" for Qwen3.8; OpenRouter, sent as reasoning.effort, where "none" disables reasoning like include_thoughts=False; groq, grok, cerebras and sarashina, forwarded as the top-level reasoning_effort param, where the accepted values depend on the model and an unsupported model or value may be rejected with a 400). Ignored for Gemini and Ollama
         file: File to stream output to. Defaults to sys.stdout.
         show_params: Whether to display parameters before generation
         max_length: Maximum length of generated text (default: None, no limit)
@@ -233,6 +233,12 @@ def generate_with_schema(
             # Construct model string with vendor defaults
             actual_model = f"{actual_model}@{vendor_config['base_url']}|{vendor_config['api_key_env']}"
 
+        # The argument wins over the same field in extra_body, which the SDK would
+        # otherwise let override it (and OpenRouter rejects it if it differs from
+        # reasoning.effort)
+        if reasoning_effort is not None and extra_body:
+            extra_body = {k: v for k, v in extra_body.items() if k != "reasoning_effort"}
+
         # OpenRouter-only: explicitly toggle reasoning via include_thoughts.
         # Some models (e.g. google/gemma) do not emit reasoning unless
         # enabled is sent explicitly, so set it for both True and False.
@@ -243,18 +249,16 @@ def generate_with_schema(
             reasoning = dict(extra_body.get("reasoning") or {})
             enabled = include_thoughts
             if reasoning_effort is not None:
-                # the argument replaces both spellings a caller may have used:
-                # OpenRouter rejects reasoning.effort and reasoning_effort that differ
-                extra_body.pop("reasoning_effort", None)
                 reasoning.pop("effort", None)
                 enabled = include_thoughts and reasoning_effort != "none"
                 # off wins: how OpenRouter resolves enabled=False with an effort
                 # (or enabled=True with "none") is undocumented, so never send both
                 if enabled:
                     reasoning["effort"] = reasoning_effort
+                reasoning_effort = None  # carried above; not sent at the top level too
             extra_body["reasoning"] = {**reasoning, "enabled": enabled}
 
-        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, extra_body=extra_body, send_stream_options=vendor_config.get("send_stream_options", True), tools=definitions, markdown=markdown)
+        return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, reasoning_effort=reasoning_effort, extra_body=extra_body, send_stream_options=vendor_config.get("send_stream_options", True), tools=definitions, markdown=markdown)
 
     elif vendor_prefix in LOCAL_SERVER_VENDORS:
         # strata: shares this branch since it is also usually keyless; it differs in

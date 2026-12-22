@@ -60,7 +60,7 @@ A server can still require a key (llama-server's `--api-key`, or Strata exposed 
 ### Per-Vendor `send_stream_options`
 **Problem**: Chat Completions requests always carried `stream_options={"include_usage": True}`, since OpenAI and OpenRouter return no usage without it. Sarashina rejects any parameter it doesn't document, `stream_options` included, with a 400 (`Invalid JSON or disallowed fields`), so every `sarashina:` call failed.
 
-**Solution**: An optional `send_stream_options` key in `OPENAI_COMPATIBLE_VENDORS`, set to `False` only for `sarashina`, passed down to `openai.py`. Sarashina still reports usage in the final `choices=[]` chunk, so nothing is lost. Dropping the field for every vendor would cost usage on OpenAI/OpenRouter, and retrying without it after a 400 would add a failed request per call while guessing the cause from the error text. The `include_thoughts`/`reasoning_effort` mappings stay off this vendor path, which matters here too: Sarashina would reject `chat_template_kwargs` and `reasoning_effort` the same way.
+**Solution**: An optional `send_stream_options` key in `OPENAI_COMPATIBLE_VENDORS`, set to `False` only for `sarashina`, passed down to `openai.py`. Sarashina still reports usage in the final `choices=[]` chunk, so nothing is lost. Dropping the field for every vendor would cost usage on OpenAI/OpenRouter, and retrying without it after a 400 would add a failed request per call while guessing the cause from the error text. The `include_thoughts` mapping stays off this vendor path, which matters here too: Sarashina would reject `chat_template_kwargs` the same way.
 
 ### `extra_body` for OpenAI-Compatible Vendors
 **Problem**: OpenAI-compatible servers take fields the OpenAI API does not define (chat-template variables, `top_k`, OpenRouter's `provider`), but only the low-level `openai.generate_content()` could send them. A parameter for chat-template variables alone was considered, but the SDK sends `extra_body` to every Chat Completions vendor, so singling out one field would leave the others unreachable.
@@ -76,6 +76,11 @@ A server can still require a key (llama-server's `--api-key`, or Strata exposed 
 **Problem**: `reasoning_effort` was dropped without a warning on `openrouter:`, so models kept thinking at their default effort and a long thinking phase had no visible cause.
 
 **Solution**: It goes into the `reasoning` object that already carries `enabled`, not the top-level shorthand OpenRouter also accepts, so the reasoning settings stay in one place. Combined with `include_thoughts=False`, off wins, unlike on `openai:`, where a given effort replaces `"none"`: there effort is the only switch and some models reject `"none"`, while OpenRouter has a separate off switch.
+
+### `reasoning_effort` on the Other Compatible Vendors
+**Problem**: `groq:`, `grok:`, `cerebras:` and `sarashina:` dropped `reasoning_effort` silently too. Which models take it, and which values, differs by vendor and model.
+
+**Solution**: It is forwarded unchanged when given. Checking it here would need a per-model table that goes stale as models change, and a warning would still leave the effort unapplied on models that support it, so rejecting a bad combination is left to the API.
 
 ### Response Object Unification
 Extended the existing `Response` dataclass to work with all providers, ensuring the same fields are available regardless of which API was used.
