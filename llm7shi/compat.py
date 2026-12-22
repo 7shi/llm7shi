@@ -162,9 +162,9 @@ def generate_with_schema(
         model: Model name with optional vendor prefix (e.g., "openai:gpt-4.1-mini", "google:gemini-2.5-flash", "ollama:qwen3:4b", "llama.cpp:my-model" - uses LLAMA_CPP_HOST (host[:port], port 9931 if omitted) ahead of OPENAI_BASE_URL, else http://localhost:9931/v1, "strata:my-model" - like llama.cpp: but requires a model name and uses STRATA_HOST (host[:port], port 47832 if omitted) ahead of OPENAI_BASE_URL, else http://127.0.0.1:47831/v1, "chatgpt:<slug>" - your ChatGPT plan after `llm7shi chatgpt login`, last listed model if empty). Defaults to Gemini.
         temperature: Temperature parameter for generation (None = use model default)
         system_prompt: System prompt as string
-        include_thoughts: Whether to include thinking process (Gemini and Ollama; for Gemini, False also sends thinking_budget=0 unless given, except Gemma/Pro models; for OpenRouter, False disables reasoning via reasoning.enabled=False; for openai and chatgpt, False disables reasoning via reasoning.effort="none" (or the given reasoning_effort) without a summary; for llama.cpp, False sends chat_template_kwargs.enable_thinking=False)
+        include_thoughts: Whether to include thinking process (Gemini and Ollama; for Gemini, False also sends thinking_budget=0 unless given, except Gemma/Pro models; for OpenRouter, False disables reasoning via reasoning.enabled=False, and a given reasoning_effort is then not sent; for openai and chatgpt, False disables reasoning via reasoning.effort="none" (or the given reasoning_effort) without a summary; for llama.cpp, False sends chat_template_kwargs.enable_thinking=False)
         thinking_budget: Optional thinking budget (Gemini only)
-        reasoning_effort: Optional reasoning effort - "none"/"minimal"/"low"/"medium"/"high"/"xhigh"/"max" (openai and chatgpt, default: "medium", or "none" with include_thoughts=False; llama.cpp, forwarded as the top-level reasoning_effort param, server-dependent range e.g. "low"/"medium"/"xhigh" for Qwen3.8)
+        reasoning_effort: Optional reasoning effort - "none"/"minimal"/"low"/"medium"/"high"/"xhigh"/"max" (openai and chatgpt, default: "medium", or "none" with include_thoughts=False; llama.cpp and strata, forwarded as the top-level reasoning_effort param, server-dependent range e.g. "low"/"medium"/"xhigh" for Qwen3.8; OpenRouter, sent as reasoning.effort, where "none" disables reasoning like include_thoughts=False). Currently ignored for the other vendors
         file: File to stream output to. Defaults to sys.stdout.
         show_params: Whether to display parameters before generation
         max_length: Maximum length of generated text (default: None, no limit)
@@ -181,8 +181,9 @@ def generate_with_schema(
             vendors (openai:, llama.cpp: and OPENAI_COMPATIBLE_VENDORS; not google:
             or ollama:), e.g. {"chat_template_kwargs": {"target_lang": "en"}} for
             PLaMo 3 Translate on llama-server --jinja. Fields llm7shi sets itself
-            (reasoning.enabled, chat_template_kwargs.enable_thinking) are merged
-            into the given dicts, taking precedence over the same keys
+            (reasoning.enabled, reasoning.effort when reasoning_effort is given,
+            chat_template_kwargs.enable_thinking) are merged into the given dicts,
+            taking precedence over the same keys
 
     Returns:
         Response: Response object containing generated text and metadata
@@ -239,7 +240,19 @@ def generate_with_schema(
         if vendor_prefix == "openrouter":
             # merged so a caller's other reasoning fields (e.g. effort) survive
             extra_body = dict(extra_body or {})
-            extra_body["reasoning"] = {**(extra_body.get("reasoning") or {}), "enabled": include_thoughts}
+            reasoning = dict(extra_body.get("reasoning") or {})
+            enabled = include_thoughts
+            if reasoning_effort is not None:
+                # the argument replaces both spellings a caller may have used:
+                # OpenRouter rejects reasoning.effort and reasoning_effort that differ
+                extra_body.pop("reasoning_effort", None)
+                reasoning.pop("effort", None)
+                enabled = include_thoughts and reasoning_effort != "none"
+                # off wins: how OpenRouter resolves enabled=False with an effort
+                # (or enabled=True with "none") is undocumented, so never send both
+                if enabled:
+                    reasoning["effort"] = reasoning_effort
+            extra_body["reasoning"] = {**reasoning, "enabled": enabled}
 
         return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, extra_body=extra_body, send_stream_options=vendor_config.get("send_stream_options", True), tools=definitions, markdown=markdown)
 

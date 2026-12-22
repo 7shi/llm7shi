@@ -466,9 +466,9 @@ def generate_content(
     # disabling thinking instead goes through the chat-template flag these Qwen3-style
     # templates check (`enable_thinking`), injected via `extra_body.chat_template_kwargs`
     # since it isn't a real API param. Only takes effect when the caller actually passes
-    # these through (openai:/llama.cpp: vendors); other compatible vendors never set
-    # reasoning_effort and leave include_thoughts at its True default, so this is a no-op
-    # for them.
+    # these through (openai:/llama.cpp:/strata: vendors). For OPENAI_COMPATIBLE_VENDORS
+    # compat.py passes neither, so this is a no-op: openrouter: carries both in
+    # `extra_body.reasoning` instead, and the rest (groq:, ...) ignore them for now.
     completion_kwargs = dict(kwargs)
     if completion_kwargs.get("tools"):
         completion_kwargs["tools"] = [{"type": "function", "function": d} for d in completion_kwargs["tools"]]

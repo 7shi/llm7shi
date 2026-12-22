@@ -9,6 +9,8 @@ API-integration mocking:
   rather than being treated as an error.
 """
 
+import copy
+
 import pytest
 from unittest.mock import patch
 
@@ -644,7 +646,7 @@ class TestStrataPrefix:
 
 
 class TestOpenRouterReasoningControl:
-    """Test OpenRouter-only reasoning suppression via include_thoughts"""
+    """Test OpenRouter-only reasoning control via include_thoughts/reasoning_effort"""
     # enabled must be sent explicitly for both states: some models (e.g. google/gemma)
     # don't emit reasoning unless requested, and the control must not leak to other vendors
 
@@ -674,6 +676,39 @@ class TestOpenRouterReasoningControl:
 
         call_kwargs = mock_generate.call_args.kwargs
         assert call_kwargs["extra_body"] == {"reasoning": {"enabled": True}}
+
+    @pytest.mark.parametrize("kwargs, expected", [
+        ({"reasoning_effort": "low"}, {"reasoning": {"effort": "low", "enabled": True}}),
+        # the argument wins over both spellings in extra_body; other fields survive
+        ({"reasoning_effort": "low",
+          "extra_body": {"reasoning": {"effort": "high", "exclude": True},
+                         "reasoning_effort": "high", "provider": {"sort": "price"}}},
+         {"reasoning": {"effort": "low", "exclude": True, "enabled": True},
+          "provider": {"sort": "price"}}),
+        # off wins, and no effort is sent alongside enabled=False
+        ({"reasoning_effort": "low", "include_thoughts": False}, {"reasoning": {"enabled": False}}),
+        ({"reasoning_effort": "low", "include_thoughts": False,
+          "extra_body": {"reasoning": {"effort": "high"}}}, {"reasoning": {"enabled": False}}),
+        ({"reasoning_effort": "none"}, {"reasoning": {"enabled": False}}),
+        # effort given only through extra_body keeps working
+        ({"extra_body": {"reasoning": {"effort": "low"}}},
+         {"reasoning": {"effort": "low", "enabled": True}}),
+    ])
+    @patch('llm7shi.openai.OpenAI')
+    def test_openrouter_reasoning_effort(self, mock_openai_cls, kwargs, expected, monkeypatch):
+        """reasoning_effort goes into reasoning.effort only, never the top-level param"""
+        monkeypatch.setenv("OPENROUTER_API_KEY", "dummy")
+        mock_create = mock_openai_cls.return_value.chat.completions.create
+        mock_create.return_value = iter([])
+        original = copy.deepcopy(kwargs)
+
+        generate_with_schema(contents=["Test"], model="openrouter:some/model",
+                             file=None, show_params=False, **kwargs)
+
+        sent = mock_create.call_args.kwargs
+        assert sent["extra_body"] == expected
+        assert "reasoning_effort" not in sent
+        assert kwargs == original
 
     @patch('llm7shi.openai.generate_content')
     def test_groq_no_reasoning_control(self, mock_generate):

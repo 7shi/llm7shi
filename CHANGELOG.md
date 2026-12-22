@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **`reasoning_effort` ignored for `openrouter:`** - Now sent as `reasoning.effort`, taking precedence over an effort in `extra_body`; with `include_thoughts=False` or `reasoning_effort="none"`, reasoning is disabled and no effort is sent
+
 ## [0.35.2] - 2026-12-19
 
 ### Fixed

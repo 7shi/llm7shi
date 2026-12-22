@@ -65,12 +65,17 @@ A server can still require a key (llama-server's `--api-key`, or Strata exposed 
 ### `extra_body` for OpenAI-Compatible Vendors
 **Problem**: OpenAI-compatible servers take fields the OpenAI API does not define (chat-template variables, `top_k`, OpenRouter's `provider`), but only the low-level `openai.generate_content()` could send them. A parameter for chat-template variables alone was considered, but the SDK sends `extra_body` to every Chat Completions vendor, so singling out one field would leave the others unreachable.
 
-**Solution**: `generate_with_schema()` takes `extra_body` and merges into it the fields llm7shi sets itself (`reasoning.enabled` here, `chat_template_kwargs.enable_thinking` in `openai.py`), letting them win on a clash since they come from the explicit `include_thoughts`. Rejecting it for `google:`/`ollama:` is an exception to "Feature Parity vs Specificity"; the reason is at the check.
+**Solution**: `generate_with_schema()` takes `extra_body` and merges into it the fields llm7shi sets itself (`reasoning.enabled`/`reasoning.effort` here, `chat_template_kwargs.enable_thinking` in `openai.py`), letting them win on a clash since they come from the explicit `include_thoughts`/`reasoning_effort`. Rejecting it for `google:`/`ollama:` is an exception to "Feature Parity vs Specificity"; the reason is at the check.
 
 ### OpenRouter Reasoning Control (Historical)
 **Problem**: An earlier version sent `reasoning.enabled=False` only when opting out, leaving `include_thoughts=True` to rely on each model's default — which broke for models that do not reason unless asked (e.g. `google/gemma`), so their thinking process never appeared despite `include_thoughts=True`.
 
 **Solution**: Sending `enabled` explicitly for both states ensures reason-on-request models think when `True`, and fully disables the reasoning process when `False`. The mapping is scoped to the `openrouter:` prefix (the only vendor here that supports it). Capturing and displaying any reasoning that OpenRouter returns is handled downstream in `openai.py`.
+
+### `reasoning_effort` on OpenRouter
+**Problem**: `reasoning_effort` was dropped without a warning on `openrouter:`, so models kept thinking at their default effort and a long thinking phase had no visible cause.
+
+**Solution**: It goes into the `reasoning` object that already carries `enabled`, not the top-level shorthand OpenRouter also accepts, so the reasoning settings stay in one place. Combined with `include_thoughts=False`, off wins, unlike on `openai:`, where a given effort replaces `"none"`: there effort is the only switch and some models reject `"none"`, while OpenRouter has a separate off switch.
 
 ### Response Object Unification
 Extended the existing `Response` dataclass to work with all providers, ensuring the same fields are available regardless of which API was used.
