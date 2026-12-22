@@ -107,6 +107,8 @@ extra_body={"chat_template_kwargs": {"target_lang": "en"}}
 # sent: {"chat_template_kwargs": {"target_lang": "en", "enable_thinking": False}}
 ```
 
+> **Note (2026-12-23)**: On `openrouter:`, an explicit `reasoning_effort` argument is now a third such field. It replaces the caller's `reasoning.effort`, which survives as shown above only when the argument is not given. See the addendum in [20260607-openrouter-reasoning.md](20260607-openrouter-reasoning.md).
+
 ### Rejecting `google:` and `ollama:`
 
 `compat.md` says that provider-specific parameters are ignored where unsupported, so code stays portable. `extra_body` is an exception: it raises `ValueError` before sending on `google:` and `ollama:`, which have no such mechanism. An empty model name is included, since it resolves to `google:`. The `target_lang` default shows why. A dropped field does not always produce an error. It can produce plausible output in a direction the caller did not ask for. This follows the precedent of `tools` combined with `schema`, which is also rejected rather than quietly altered.

@@ -90,6 +90,7 @@ Key topics:
 - Why `exclude` only hides reasoning while the model still thinks
 - Sending `enabled` explicitly so models that default to no reasoning (e.g. google/gemma) honor `include_thoughts=True`
 - Provider-specific caveat for the direct `google:` path
+- Addendum: `reasoning_effort` sent as `reasoning.effort`, off winning over an effort, and forwarding to `groq:`/`grok:`/`cerebras:`/`sarashina:` after checking their documentation
 
 ### [20260608-provider-apis.md](20260608-provider-apis.md) - Raw Provider APIs Behind the Wrapper
 Side-by-side look at the raw provider APIs that llm7shi wraps, using the same Gemma 4 model across Google, OpenRouter, and Ollama.

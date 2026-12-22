@@ -41,3 +41,39 @@ By always passing the flag, `include_thoughts=True` reliably turns reasoning *on
 This control applies only to the `openrouter:` vendor prefix. Other OpenAI-compatible vendors (`groq`, `grok`, plain `openai`) do not receive the `reasoning` field, because it is an OpenRouter extension.
 
 The behavior is not perfectly uniform across providers even for the *same* model. The Gemma model, for instance, can be reached through `google:`, `openrouter:`, and `ollama:`. OpenRouter and Ollama cleanly suppress reasoning when reasoning is disabled, but the direct `google:` path cannot — with reasoning off, the Gemini API keeps generating thought parts for Gemma anyway. llm7shi discards those parts so they no longer leak into the answer, but the model still performs the reasoning server-side, which is outside llm7shi's control. See [examples/gemma4.md](../examples/gemma4.md) for a side-by-side demonstration, [20260608-provider-apis.md](20260608-provider-apis.md) for the raw provider APIs this wraps, and [examples/openrouter.md](../examples/openrouter.md) for the OpenRouter-specific reasoning toggle example. The same hide-versus-stop distinction later turned up on the first-party OpenAI and Gemini paths; see [20261007-disable-thinking.md](20261007-disable-thinking.md).
+
+## Addendum (2026-12-23): `reasoning_effort`
+
+### The Problem
+
+`generate_with_schema()` accepted `reasoning_effort` for `openrouter:` but dropped it: the request carried only `{"enabled": true}`, with no error or warning. It surfaced with `openrouter:meta/muse-glimmer-1.5`, which kept thinking at its default strength despite `reasoning_effort="low"`. The workaround was `extra_body={"reasoning": {"effort": "low"}}`, which already merged with `enabled` and still works. With it, three runs used 455–613 reasoning tokens, against roughly 1,000–2,400 without; the inputs differed, so this is an indication rather than a measurement.
+
+### What Is Sent Now
+
+| Arguments | `reasoning` |
+|---|---|
+| none | `{"enabled": true}` (unchanged) |
+| `reasoning_effort="low"` | `{"effort": "low", "enabled": true}` |
+| `reasoning_effort="low", include_thoughts=False` | `{"enabled": false}` |
+| `reasoning_effort="none"` | `{"enabled": false}` |
+| `extra_body={"reasoning": {"effort": "low"}}` only | `{"effort": "low", "enabled": true}` (unchanged) |
+
+- **One place only.** OpenRouter also accepts a top-level `reasoning_effort` as a shorthand, but [its reference](https://openrouter.ai/docs/api-reference/chat-completion) says the two cannot be used together if they differ. The argument therefore replaces both spellings in the caller's `extra_body`.
+- **Off wins.** The reference does not say how `enabled: false` with an effort, or `enabled: true` with `"none"`, is resolved, so neither combination is built from the arguments. `enabled: false` alone was already measured to stop reasoning ([20261007-disable-thinking.md](20261007-disable-thinking.md)).
+
+### The Other Compatible Vendors
+
+`groq:`, `grok:`, `cerebras:` and `sarashina:` go through the same branch and dropped the argument too. Each vendor's Chat Completions documentation was checked before forwarding anything (as of 2026-12-23):
+
+| Vendor | Top-level `reasoning_effort` | Documented for unsupported use |
+|---|---|---|
+| [groq](https://console.groq.com/docs/api-reference) | Yes, values depend on the model | 400 for a value outside the model's set |
+| [grok](https://docs.grok.com/developers/rest-api-reference/inference/chat-completions) | Yes, values depend on the model | 400 for `"none"` on models that cannot stop reasoning |
+| [cerebras](https://inference-docs.cerebras.ai/api-reference/chat-completions) | Yes, values depend on the model | Ignored on `kimi-k2.7-code`; otherwise not stated |
+| [sarashina](https://docs.sarashina.ai/api-reference/chat-completions) | `low`/`medium`/`high`, thinking models only | 400 on non-thinking models |
+
+The argument is now forwarded unchanged as the top-level parameter; [compat.md](../llm7shi/compat.md) explains why it is not checked per model. A call whose effort used to be dropped can therefore start failing with a 400. `include_thoughts=False` still has no effect on these four vendors.
+
+### Not Verified
+
+The requests were checked with mocks and, for `openrouter:` and `groq:`, a fake local server; no real API was called for this change. The groq, grok and cerebras documentation does not say what happens on models outside their reasoning lists, which include llm7shi's default models for these vendors.
