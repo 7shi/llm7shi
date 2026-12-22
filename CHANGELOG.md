@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.35.3] - 2026-12-23
+
 ### Fixed
 - **`reasoning_effort` ignored for `openrouter:`** - Now sent as `reasoning.effort`, taking precedence over an effort in `extra_body`; with `include_thoughts=False` or `reasoning_effort="none"`, reasoning is disabled and no effort is sent
 - **`reasoning_effort` ignored for `groq:`, `grok:`, `cerebras:` and `sarashina:`** - Now forwarded to the API; a model that does not support it, or the given value, may answer with a 400 error where the setting was silently dropped before
