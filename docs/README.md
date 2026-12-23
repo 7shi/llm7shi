@@ -252,6 +252,20 @@ Key topics:
 - No newline delta between parts; `response.reasoning_summary_part.added` is the only boundary signal
 - Inserting a blank line on each part after the first, shared by `openai:` and `chatgpt:`
 
+### [20261223-copilot-sdk.md](20261223-copilot-sdk.md) - Copilot Subscription Usage and Agent SDKs
+Investigation of running models on a GitHub Copilot subscription through the official Copilot SDK, and how well that fits llm7shi (not implemented, undecided).
+
+Key topics:
+- The Copilot SDK as the documented route: authentication order, AI-credit billing, no documented direct HTTP API for third-party apps
+- An agent runtime shared with the Copilot CLI rather than a model API, unlike Sign in with ChatGPT
+- How agent SDKs differ from model APIs such as Completions and Responses
+- Session-held history against `Client.history`: binding a session, a throwaway session per call, or an opaque handle
+- A separate `Agent` type, the minimal agent `llm7shi chat --bash` already is, and when extracting a class would pay off
+- VS Code's Language Model API: a real model API, but for extensions only; reachable through an OpenAI-compatible proxy extension, with unclear terms
+- Comparison with the Claude Agent SDK and the Antigravity SDK
+- How T3 Code drives Copilot, Claude, Antigravity and Codex, and ACP as the common protocol
+- What would make it a better fit
+
 ## Document Naming Convention
 
 Documents follow the format: `YYYYMMDD-topic-name.md`
