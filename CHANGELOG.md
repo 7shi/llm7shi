@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-25
+
 ### Added
 - **`Client(reasoning_effort=...)`** - Forwards `reasoning_effort` to `generate_with_schema()` and preserves it on `copy()`
 - **`llm7shi chat -e/--effort`** - Sets the session's reasoning effort (e.g. `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`; vendor- and model-dependent)
