@@ -1,6 +1,6 @@
 """`llm7shi chat` CLI: an interactive chat session with one model.
 
-Run with: uv run llm7shi chat <model> [-p PROMPT] [--image PATH ...] [--bash | --yolo]
+Run with: uv run llm7shi chat <model> [-p PROMPT] [-e EFFORT] [--image PATH ...] [--bash | --yolo]
 """
 from __future__ import annotations
 
@@ -220,6 +220,8 @@ def chat(client: Client, usage_path: Path | None = None, prompt: str | None = No
     # redirected stdout holds the answers
     print(f"model: {client.model}" + ("" if prompt is not None else " (/help for commands)"),
           file=sys.stderr)
+    if client.reasoning_effort is not None:
+        print(f"effort: {client.reasoning_effort}", file=sys.stderr)
     if client.tools:
         how = "--yolo: commands run without asking" if yolo else "each command asks before it runs"
         print(f"tools: bash ({how})", file=sys.stderr)
@@ -299,6 +301,10 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     parser.add_argument("-p", "--prompt",
                         help="Send this one message and exit instead of chatting interactively "
                              "(exit code 1 if it fails)")
+    # accepted values depend on the vendor and model, so leave validation to the API
+    parser.add_argument("-e", "--effort",
+                        help="Reasoning effort level (e.g. none, minimal, low, medium, high, "
+                             "xhigh, max; vendor- and model-dependent)")
     parser.add_argument("--image", action="append", default=[], metavar="PATH",
                         help="Attach an image to the first message (repeatable); "
                              "same as /image before typing it")
@@ -351,7 +357,8 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     # would replace the Markdown markers of the answer. AnswerStream sends stop
     # warnings, retry messages and countdowns to stderr; it wraps the sys.stdout
     # checked here rather than the one Client bound at import.
-    client = Client(model=model, show_params=False, tools=[bash] if args.bash else None,
+    client = Client(model=model, reasoning_effort=args.effort, show_params=False,
+                    tools=[bash] if args.bash else None,
                     file=AnswerStream(sys.stdout), markdown=sys.stdout.isatty())
     return 0 if chat(client, usage_path, args.prompt, args.yolo, images) else 1
 

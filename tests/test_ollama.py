@@ -8,12 +8,12 @@ usage keys, so a usage field Ollama adds later still shows up without a code
 change here (see docs/20260915-token-usage.md).
 """
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import ollama
 import pytest
 
-from llm7shi.ollama import OllamaStreamGenerator
+from llm7shi.ollama import OllamaStreamGenerator, generate_content
 
 
 def make_chunk(done, **usage_fields):
@@ -90,3 +90,28 @@ class TestServerRepetition:
         error = ollama.ResponseError("model not found", 404)
         with pytest.raises(ollama.ResponseError):
             self.make_gen(error).generate()
+
+
+class TestThinkLevel:
+    """String think levels (from reasoning_effort) are checked against model
+    capabilities like bool True: kept for thinking models, dropped to False otherwise."""
+
+    @pytest.mark.parametrize("capabilities, think, expected", [
+        (["completion", "thinking"], "xhigh", "xhigh"),
+        (["completion", "thinking"], "low", "low"),
+        (["completion"], "low", False),
+        (["completion"], False, False),
+        (["completion"], None, None),
+    ])
+    @patch("llm7shi.ollama.ollama.Client")
+    def test_think_capability_check(self, mock_client_cls, capabilities, think, expected):
+        client = MagicMock()
+        client.show.return_value = MagicMock(capabilities=capabilities)
+        client.chat.return_value = iter([])
+        mock_client_cls.return_value = client
+
+        generate_content([{"role": "user", "content": "hi"}], model="test-model",
+                         think=think, file=None)
+
+        sent = client.chat.call_args.kwargs["think"]
+        assert sent == expected and type(sent) is type(expected)

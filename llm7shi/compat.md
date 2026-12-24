@@ -82,6 +82,11 @@ A server can still require a key (llama-server's `--api-key`, or Strata exposed 
 
 **Solution**: It is forwarded unchanged when given. Checking it here would need a per-model table that goes stale as models change, and a warning would still leave the effort unapplied on models that support it, so rejecting a bad combination is left to the API.
 
+### `reasoning_effort` on Ollama
+**Problem**: `ollama:` also ignored `reasoning_effort`, even though Ollama's native `/api/chat` accepts string effort levels (such as `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"`) on `think` (and `ollama-python >= 0.6.3` accepts arbitrary strings). Unlike OpenAI-compatible endpoints, Ollama's native API does not accept `"none"` as an off switch: legacy-template models reject it with a 400 and renderer-based models silently fall back to thinking.
+
+**Solution**: `_generate_with_ollama()` passes `reasoning_effort` through `think`, mapping `"none"` to `False` and letting `include_thoughts=False` win (matching OpenRouter, where an explicit off switch also exists). Per-model level validation is left to Ollama: `ShowResponse.thinking` is not yet exposed in `ollama==0.6.5`, some thinking models report `thinking: None`, and `ollama.py` already falls back to `think=False` when `"thinking"` is absent from `capabilities`. See [20261225-ollama-effort.md](../docs/20261225-ollama-effort.md) for the live-server investigation.
+
 ### Response Object Unification
 Extended the existing `Response` dataclass to work with all providers, ensuring the same fields are available regardless of which API was used.
 

@@ -20,6 +20,8 @@ The next design gated the new transport on two conditions: `base_url is None` (r
 
 This is also where `reasoning_effort` was first considered as an addition to the existing `include_thoughts` boolean, and rejected in that form: `include_thoughts` is a cross-provider on/off toggle (Gemini, Ollama, OpenRouter all understand it as a bool), so overloading it with an effort string would have been meaningful only for OpenAI. The existing precedent — `thinking_budget`, a Gemini-only parameter that rides alongside `include_thoughts` rather than replacing it — pointed at adding `reasoning_effort` as its own parameter instead.
 
+> **Note (2026-12-25)**: `reasoning_effort` has since been wired through to OpenRouter and other OpenAI-compatible vendors ([20260607-openrouter-reasoning.md](20260607-openrouter-reasoning.md)) as well as Ollama, whose native `think` parameter also accepts string effort levels ([20261225-ollama-effort.md](20261225-ollama-effort.md)).
+
 ### Attempt 3: destination decides transport, not the model
 
 The whitelist was ultimately replaced with a simpler rule: **the transport is decided by destination alone**. Whenever `base_url` is unset (real OpenAI), every call goes through the Responses API, regardless of which model it names — a `gpt-4.1-mini` call gets the same transport as an `o3-mini` one. Calls with `base_url` set keep using Chat Completions unconditionally, since compatible servers don't implement Responses at all.

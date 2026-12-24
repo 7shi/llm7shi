@@ -266,6 +266,15 @@ Key topics:
 - How T3 Code drives Copilot, Claude, Antigravity and Codex, and ACP as the common protocol
 - What would make it a better fit
 
+### [20261225-ollama-effort.md](20261225-ollama-effort.md) - Ollama Thinking Levels and `reasoning_effort`
+Investigation of `ollama-python` and a live Ollama server (`0.40.25`) for string thinking levels on `/api/chat`, and how `ollama:` forwards `reasoning_effort`.
+
+Key topics:
+- `ollama-python` `think: Optional[Union[bool, str]]` (`>=0.6.3` for model-defined levels such as `xhigh`/`max`) and `ShowResponse.thinking` (unreleased after `0.6.5`)
+- `/api/show` `thinking.values` across models (`qwen4`, `qwen3.8`, `muse-glimmer-1.5`, `gpt-oss`, `qwen3.5`, `gemma4`, `flint`, `glm-ocr`)
+- Two `/api/chat` validation paths: legacy templates (strict fixed set, 400 on `"none"`/`"xhigh"`) vs. renderer models (accept any string, silently fall back to default thinking on `"none"` or unknown levels)
+- Mapping `reasoning_effort="none"` and `include_thoughts=False` to `think=False` (off wins, matching OpenRouter) while leaving per-model level validation to the server
+
 ## Document Naming Convention
 
 Documents follow the format: `YYYYMMDD-topic-name.md`

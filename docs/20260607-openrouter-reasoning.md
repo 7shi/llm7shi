@@ -77,3 +77,5 @@ The argument is now forwarded unchanged as the top-level parameter; [compat.md](
 ### Not Verified
 
 The requests were checked with mocks and, for `openrouter:` and `groq:`, a fake local server; no real API was called for this change. The groq, grok and cerebras documentation does not say what happens on models outside their reasoning lists, which include llm7shi's default models for these vendors.
+
+For `ollama:`, which later adopted the same `"none"`-disables and off-wins rules via Ollama's native `think` parameter, see [20261225-ollama-effort.md](20261225-ollama-effort.md).

@@ -162,9 +162,9 @@ def generate_with_schema(
         model: Model name with optional vendor prefix (e.g., "openai:gpt-4.1-mini", "google:gemini-2.5-flash", "ollama:qwen3:4b", "llama.cpp:my-model" - uses LLAMA_CPP_HOST (host[:port], port 9931 if omitted) ahead of OPENAI_BASE_URL, else http://localhost:9931/v1, "strata:my-model" - like llama.cpp: but requires a model name and uses STRATA_HOST (host[:port], port 47832 if omitted) ahead of OPENAI_BASE_URL, else http://127.0.0.1:47831/v1, "chatgpt:<slug>" - your ChatGPT plan after `llm7shi chatgpt login`, last listed model if empty). Defaults to Gemini.
         temperature: Temperature parameter for generation (None = use model default)
         system_prompt: System prompt as string
-        include_thoughts: Whether to include thinking process (Gemini and Ollama; for Gemini, False also sends thinking_budget=0 unless given, except Gemma/Pro models; for OpenRouter, False disables reasoning via reasoning.enabled=False, and a given reasoning_effort is then not sent; for openai and chatgpt, False disables reasoning via reasoning.effort="none" (or the given reasoning_effort) without a summary; for llama.cpp, False sends chat_template_kwargs.enable_thinking=False)
+        include_thoughts: Whether to include thinking process (Gemini and Ollama; for Gemini, False also sends thinking_budget=0 unless given, except Gemma/Pro models; for Ollama, False sends think=False even if reasoning_effort is given; for OpenRouter, False disables reasoning via reasoning.enabled=False, and a given reasoning_effort is then not sent; for openai and chatgpt, False disables reasoning via reasoning.effort="none" (or the given reasoning_effort) without a summary; for llama.cpp, False sends chat_template_kwargs.enable_thinking=False)
         thinking_budget: Optional thinking budget (Gemini only)
-        reasoning_effort: Optional reasoning effort - "none"/"minimal"/"low"/"medium"/"high"/"xhigh"/"max" (openai and chatgpt, default: "medium", or "none" with include_thoughts=False; llama.cpp and strata, forwarded as the top-level reasoning_effort param, server-dependent range e.g. "low"/"medium"/"xhigh" for Qwen3.8; OpenRouter, sent as reasoning.effort, where "none" disables reasoning like include_thoughts=False; groq, grok, cerebras and sarashina, forwarded as the top-level reasoning_effort param, where the accepted values depend on the model and an unsupported model or value may be rejected with a 400). Ignored for Gemini and Ollama
+        reasoning_effort: Optional reasoning effort - "none"/"minimal"/"low"/"medium"/"high"/"xhigh"/"max" (openai and chatgpt, default: "medium", or "none" with include_thoughts=False; llama.cpp and strata, forwarded as the top-level reasoning_effort param, server-dependent range e.g. "low"/"medium"/"xhigh" for Qwen3.8; OpenRouter, sent as reasoning.effort, where "none" disables reasoning like include_thoughts=False; groq, grok, cerebras and sarashina, forwarded as the top-level reasoning_effort param, where the accepted values depend on the model and an unsupported model or value may be rejected with a 400; ollama, forwarded as `think`, with "none" mapped to False and include_thoughts=False taking precedence, where accepted levels depend on the model). Ignored for Gemini
         file: File to stream output to. Defaults to sys.stdout.
         show_params: Whether to display parameters before generation
         max_length: Maximum length of generated text (default: None, no limit)
@@ -305,7 +305,7 @@ def generate_with_schema(
     elif vendor_prefix == "openai":
         return _generate_with_openai(actual_model, contents, schema, temperature, system_prompt, file, show_params, max_length, check_repetition, include_thoughts=include_thoughts, reasoning_effort=reasoning_effort, tools=definitions, extra_body=extra_body, markdown=markdown)
     elif vendor_prefix == "ollama":
-        return _generate_with_ollama(actual_model, contents, schema, temperature, system_prompt, include_thoughts, file, show_params, max_length, check_repetition, tools=definitions, markdown=markdown)
+        return _generate_with_ollama(actual_model, contents, schema, temperature, system_prompt, include_thoughts, file, show_params, max_length, check_repetition, reasoning_effort=reasoning_effort, tools=definitions, markdown=markdown)
     else:
         raise ValueError(f"Unsupported vendor prefix: {vendor_prefix}")
 
@@ -487,6 +487,7 @@ def _generate_with_ollama(
     max_length=None,
     check_repetition: bool = True,
     markdown: bool = True,
+    reasoning_effort: Optional[str] = None,
     tools=None,
 ) -> Response:
     """Generate with Ollama API with streaming."""
@@ -515,11 +516,21 @@ def _generate_with_ollama(
     # Display parameters if requested
     if show_params and file is not None:
         do_show_params(contents, model=(model or DEFAULT_MODEL), file=file)
-    
+
+    if include_thoughts is False or reasoning_effort == "none":
+        # off wins, as on OpenRouter; native /api/chat rejects "none" on legacy
+        # templates (400) and falls back to thinking on renderer models
+        think = False
+    elif reasoning_effort is not None:
+        think = reasoning_effort
+    else:
+        # keeps True, False, and None (e.g. llm7shi ocr omits `think` entirely)
+        think = include_thoughts
+
     return generate_content(
         model=model,
         messages=ollama_messages,
-        think=include_thoughts,
+        think=think,
         file=file,
         max_length=max_length,
         check_repetition=check_repetition,

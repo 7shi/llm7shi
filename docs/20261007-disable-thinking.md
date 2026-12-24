@@ -111,3 +111,5 @@ OpenRouter already sent an explicit off switch (`reasoning.enabled=False`, [2026
 ### Local Servers
 
 Ollama (`think=False`) and the Chat Completions path for llama.cpp/vLLM (`chat_template_kwargs.enable_thinking=False`, [20260918-llama-cpp.md](20260918-llama-cpp.md)) also send an explicit off switch and were not re-measured here. On a local server the reasoning is ordinary generated text that the server only splits off, so it cannot be hidden server-side: an empty thinking text means no reasoning. Ollama reports no separate reasoning-token count ([20260915-token-usage.md](20260915-token-usage.md)), but its `eval_count` includes the reasoning, so comparing it between `think=True` and `False` would show the difference.
+
+> **Note (2026-12-25)**: Always-on thinking models on Ollama (such as `gpt-oss:20b`, whose `/api/show` `thinking.values` omits `false`) still reason even with `think=False`, and native `/api/chat` does not treat `think="none"` as off. See [20261225-ollama-effort.md](20261225-ollama-effort.md) for the measurements and how `reasoning_effort="none"` maps to `think=False`.

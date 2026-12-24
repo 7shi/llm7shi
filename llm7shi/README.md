@@ -144,7 +144,7 @@ Unified interface for OpenAI, Gemini, and Ollama APIs, enabling seamless switchi
 - Support for JSON schemas, Pydantic models, or plain text
 - Preserves provider-specific features
 - Delegates OpenAI and Ollama processing to respective modules
-- `include_thoughts`/`reasoning_effort` reach the `openai:` vendor too, controlling reasoning summary capture (see [openai.md](openai.md))
+- `include_thoughts`/`reasoning_effort` reach `openai:`, `chatgpt:`, `llama.cpp:`, `strata:`, `openrouter:`, `groq:`, `grok:`, `cerebras:`, `sarashina:`, and `ollama:` (on `ollama:`, `reasoning_effort` is sent via `think`, with `"none"` and `include_thoughts=False` mapped to `False`; see [compat.md](compat.md) and [openai.md](openai.md))
 - `tools=[...]` sends tool definitions; the requested calls come back as `Response.tool_calls`, unexecuted, and calls/results in the history are converted per provider
 
 **Note**: This module is optional and not exported in `__init__.py`. Import explicitly:
@@ -328,6 +328,7 @@ Lists the models a provider offers, to pick a value for the `model` argument. Su
   ```bash
   uv run llm7shi chat openrouter:google/gemma-4-31b-it:free -p "Hello"
   ```
+- `-e/--effort EFFORT` sets the session's `reasoning_effort` (e.g. `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`; accepted values depend on the vendor and model)
 - `--image PATH` (repeatable) attaches images to the first message, as if `/image PATH` had been typed before it; mainly for `-p`. A missing file or the same file twice exits with code 1 before any request:
   ```bash
   uv run llm7shi chat google:gemini-2.5-flash -p "What is in this picture?" --image photo.jpg

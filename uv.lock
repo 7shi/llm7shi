@@ -1024,7 +1024,7 @@ requires-dist = [
     { name = "colorama", specifier = ">=0.4.6" },
     { name = "google-genai", specifier = ">=2.22.0" },
     { name = "keyring", specifier = ">=25.7.0" },
-    { name = "ollama", specifier = ">=0.6.2" },
+    { name = "ollama", specifier = ">=0.6.3" },
     { name = "openai", specifier = ">=3.7.0" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10.1" },
     { name = "rich", marker = "extra == 'statusline'", specifier = ">=15.0.0" },

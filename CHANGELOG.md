@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`Client(reasoning_effort=...)`** - Forwards `reasoning_effort` to `generate_with_schema()` and preserves it on `copy()`
+- **`llm7shi chat -e/--effort`** - Sets the session's reasoning effort (e.g. `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`; vendor- and model-dependent)
+- **`reasoning_effort` on `ollama:`** - Forwarded through Ollama's `think` parameter (requires `ollama>=0.6.3`), with `"none"` and `include_thoughts=False` mapped to `False`
+
 ## [0.35.3] - 2026-12-23
 
 ### Fixed

@@ -87,6 +87,31 @@ def test_completions_flag(monkeypatch, capsys, args, forced):
     assert llm7shi.openai.USE_COMPLETIONS is forced
 
 
+@pytest.mark.parametrize("args,expected", [
+    (("test:model",), None),
+    (("-e", "low", "test:model"), "low"),
+    (("test:model", "--effort", "xhigh"), "xhigh"),
+])
+def test_effort_option(monkeypatch, capsys, args, expected):
+    gen = _run(monkeypatch, ["Hello"], _reply, args)
+    assert gen.call_args.kwargs["reasoning_effort"] == expected
+    captured = capsys.readouterr()
+    assert "effort:" not in captured.out
+    if expected is None:
+        assert "effort:" not in captured.err
+    else:
+        assert f"effort: {expected}\n" in captured.err
+
+
+def test_effort_option_with_prompt(monkeypatch, capsys):
+    code, gen = _run_prompt(monkeypatch, "Hello", _reply, ("test:model", "-e", "high"))
+    assert code == 0
+    assert gen.call_args.kwargs["reasoning_effort"] == "high"
+    captured = capsys.readouterr()
+    assert captured.out == "Hi"
+    assert "effort: high\n" in captured.err
+
+
 def _records(path):
     import json
     return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []

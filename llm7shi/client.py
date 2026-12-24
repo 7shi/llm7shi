@@ -35,11 +35,14 @@ class Client:
         show_usage: bool = False,
         tools: Optional[List[ToolSource]] = None,
         extra_body: Optional[Dict[str, Any]] = None,
+        # appended here rather than next to thinking_budget to keep positional arg order
+        reasoning_effort: Optional[str] = None,
     ):
         self.model = model
         self.include_thoughts = include_thoughts
         self.temperature = temperature
         self.thinking_budget = thinking_budget
+        self.reasoning_effort = reasoning_effort
         self.file = file
         self.show_params = show_params
         self.max_length = max_length
@@ -130,6 +133,7 @@ class Client:
             include_thoughts=self.include_thoughts,
             temperature=self.temperature,
             thinking_budget=self.thinking_budget,
+            reasoning_effort=self.reasoning_effort,
             file=self.file,
             show_params=self.show_params,
             max_length=self.max_length,
@@ -289,6 +293,7 @@ class Client:
                 temperature=self.temperature,
                 include_thoughts=self.include_thoughts,
                 thinking_budget=self.thinking_budget,
+                reasoning_effort=self.reasoning_effort,
                 show_params=self.show_params,
                 max_length=self.max_length,
                 check_repetition=self.check_repetition,

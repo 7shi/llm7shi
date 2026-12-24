@@ -21,6 +21,7 @@ def test_client_init_and_copy():
         include_thoughts=True,
         temperature=0.7,
         thinking_budget=1024,
+        reasoning_effort="low",
         show_params=True,
         check_repetition=False
     )
@@ -32,9 +33,11 @@ def test_client_init_and_copy():
     assert copied.include_thoughts == client.include_thoughts
     assert copied.temperature == client.temperature
     assert copied.thinking_budget == client.thinking_budget
+    assert copied.reasoning_effort == client.reasoning_effort
     assert copied.show_params == client.show_params
     assert copied.check_repetition == client.check_repetition
     assert copied.history == client.history
+    assert Client().reasoning_effort is None
     
     # Verify deep copy of history list
     copied.history.append({"role": "assistant", "content": "hi"})
@@ -169,6 +172,7 @@ def test_client_call_parameter_propagation(mock_generate):
         include_thoughts=False,
         temperature=0.9,
         thinking_budget=256,
+        reasoning_effort="high",
         show_params=True,
         check_repetition=False,
         max_length=10000
@@ -186,6 +190,7 @@ def test_client_call_parameter_propagation(mock_generate):
         temperature=0.9,
         include_thoughts=False,
         thinking_budget=256,
+        reasoning_effort="high",
         show_params=True,
         max_length=10000,
         check_repetition=False,

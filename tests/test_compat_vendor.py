@@ -749,6 +749,36 @@ class TestOpenRouterReasoningControl:
         call_kwargs = mock_generate.call_args.kwargs
         assert "extra_body" not in call_kwargs
 
+    @pytest.mark.parametrize("kwargs, expected_think", [
+        ({}, True),
+        ({"include_thoughts": False}, False),
+        ({"include_thoughts": None}, None),
+        ({"reasoning_effort": "low"}, "low"),
+        ({"reasoning_effort": "xhigh"}, "xhigh"),
+        # native /api/chat rejects "none" or keeps thinking, so map it to False
+        ({"reasoning_effort": "none"}, False),
+        # off wins over an effort, matching OpenRouter
+        ({"reasoning_effort": "high", "include_thoughts": False}, False),
+        ({"reasoning_effort": "low", "include_thoughts": None}, "low"),
+        ({"reasoning_effort": "none", "include_thoughts": None}, False),
+    ])
+    @patch('llm7shi.ollama.generate_content')
+    def test_ollama_reasoning_effort(self, mock_generate, kwargs, expected_think):
+        """reasoning_effort reaches Ollama as `think`, with "none" and off mapped to False"""
+        mock_generate.return_value = "response"
+
+        generate_with_schema(
+            contents=["Test"],
+            model="ollama:qwen3.8",
+            file=None,
+            show_params=False,
+            **kwargs,
+        )
+
+        assert mock_generate.call_args.kwargs["think"] is expected_think or \
+            mock_generate.call_args.kwargs["think"] == expected_think
+        assert type(mock_generate.call_args.kwargs["think"]) is type(expected_think)
+
 
 class TestExtraBody:
     """Test extra_body forwarding to OpenAI-compatible vendors"""
